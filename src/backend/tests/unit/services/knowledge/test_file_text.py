@@ -82,6 +82,9 @@ class TestWordText:
             _docx("<w:p>"),
             _docx("<w:p/>"),
         ],
+        # Named, because a zip holds the time it was written: pytest would put
+        # its bytes in the test's name, and parallel workers would disagree on it.
+        ids=["encrypted", "cut-off", "not-a-document", "broken-xml", "no-text"],
     )
     def test_a_file_that_cannot_be_read_is_an_error(self, raw):
         with pytest.raises(UnreadableFileError):
