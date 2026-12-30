@@ -6,9 +6,10 @@ and switches back moves every other job with it, minutes-long evaluations
 included, and their records then go to the wrong server.
 
 So jobs on the same server share it, one that needs another server waits until
-they are done, and the last one out puts back what was there.
+they are done, and the last one out puts back what was there (unless a job ``stay``s).
 """
 
+import os
 import threading
 from contextlib import contextmanager
 from typing import Iterator, Optional
@@ -38,20 +39,28 @@ class TrackingServerBusy(KasalError):
 
 @contextmanager
 def tracking_server(
-    uri: Optional[str], wait_seconds: Optional[float] = None
+    uri: Optional[str], wait_seconds: Optional[float] = None, *, stay: bool = False
 ) -> Iterator[None]:
     """Have MLflow use the server at ``uri`` in this block; ``None`` keeps it on
     the one the process has by itself. Blocking: call it from a worker thread.
+
+    ``stay`` leaves the process on that server afterwards, for work that comes
+    back to it all the time: every switch makes MLflow send and close what it
+    has, in the time of whoever switches.
 
     Raises:
         TrackingServerBusy: another server was still in use after ``wait_seconds``
             (``SHORT_WAIT`` unless given).
     """
     _join(uri, SHORT_WAIT if wait_seconds is None else wait_seconds)
+    if stay:
+        # MLflow also writes the server there, for the processes this one starts.
+        # They set up their own, from what ``main.py`` launches with.
+        os.environ["MLFLOW_TRACKING_URI"] = DATABRICKS
     try:
         yield
     finally:
-        _leave()
+        _leave(stay_at=uri if stay else None)
 
 
 def _join(uri: Optional[str], wait_seconds: float) -> None:
@@ -69,11 +78,12 @@ def _join(uri: Optional[str], wait_seconds: float) -> None:
         _jobs, _shared, _before = _jobs + 1, wanted, before
 
 
-def _leave() -> None:
-    global _jobs
+def _leave(stay_at: Optional[str] = None) -> None:
+    global _jobs, _before
 
     with _changed:
         _jobs -= 1
+        _before = stay_at or _before
         if not _jobs:
             _changed.notify_all()
             _choose(_before)

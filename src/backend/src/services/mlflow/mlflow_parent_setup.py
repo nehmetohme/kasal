@@ -17,6 +17,10 @@ Correctness mirrors the subprocess fix in ``mlflow_setup.py``:
    UC auto-resolution, routing spans to managed (artifact) storage.
 3. Enable autolog so spans flow through MLflow's own tracer to the UC exporter.
 
+A teamspace with an MLflow server of its own (Configuration → MLflow) traces
+there instead, under ``own_server``'s rules; the rest of this module is about
+Databricks.
+
 Auth uses the Databricks Apps SPN (``DATABRICKS_CLIENT_ID`` /
 ``DATABRICKS_CLIENT_SECRET`` / ``DATABRICKS_HOST``) — never a PAT in production.
 """
@@ -27,6 +31,12 @@ import os
 import time
 from typing import Any, Optional
 
+from src.services.mlflow.own_server import (
+    choose_known_server,
+    choose_own_server,
+    forget_own_servers,
+    own_server_trace_open,
+)
 from src.services.mlflow.tracking_server import (
     DATABRICKS,
     TrackingServerBusy,
@@ -85,6 +95,7 @@ def invalidate_parent_mlflow_cache() -> None:
     _bound_group_key = None
     _bound_expires_at = 0.0
     _off_cache.clear()
+    forget_own_servers()
     _hosted_destinations.clear()
 
 
@@ -124,6 +135,10 @@ def set_mlflow_tracing(enabled: bool) -> None:
     explicitly when setup is skipped/fails, re-enable on success.
     """
     if not _HAS_MLFLOW:
+        return
+    if not enabled and own_server_trace_open():
+        # The switch is the whole process's: it would cut another teamspace's
+        # trace short. The next setup that ends in "off" makes up for it.
         return
     if is_databricks_app() and not enabled:
         from src.services.mlflow.trace_context import bind_destination
@@ -338,6 +353,10 @@ async def configure_parent_mlflow_tracing(
     group_key = _group_cache_key(group_context)
     now = time.monotonic()
 
+    if await choose_known_server(group_key):
+        set_mlflow_tracing(True)
+        return True
+
     # Fast paths — no lock needed for reads of these monotonic caches.
     if _off_cache.get(group_key, 0.0) > now:
         set_mlflow_tracing(False)
@@ -380,6 +399,15 @@ async def configure_parent_mlflow_tracing(
                 _off_cache[group_key] = time.monotonic() + _SETUP_TTL_SECONDS
                 set_mlflow_tracing(False)
                 return False
+
+            own = await choose_own_server(
+                group_key, group_id, _SETUP_TTL_SECONDS, label
+            )
+            if own is not None:
+                if not own:
+                    _off_cache[group_key] = time.monotonic() + _FAILURE_TTL_SECONDS
+                set_mlflow_tracing(own)
+                return own
 
             # Resolve experiment + UC config in the async context (avoids nesting an
             # event loop inside the to_thread setup). Use the SINGLE authority

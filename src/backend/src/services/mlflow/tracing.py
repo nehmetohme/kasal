@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import logging
 from contextlib import contextmanager, nullcontext
-from typing import Any, Dict, Iterator, Optional
+from typing import TYPE_CHECKING, Any, Dict, Iterator, Optional
+
+if TYPE_CHECKING:
+    from mlflow.entities import LiveSpan
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +30,25 @@ def _get_mlflow() -> Any:
 
 @contextmanager
 def start_root_trace(
+    trace_name: str, inputs: Optional[Dict[str, object]] = None
+) -> Iterator[Optional[LiveSpan]]:
+    """Start a root trace where this context's traces go (see ``_root_trace``).
+
+    Yields None, and the caller's work runs untraced, when that is a server of
+    the teamspace's own and MLflow is in use with another one.
+    """
+    from src.services.mlflow.own_server import on_chosen_server
+
+    with on_chosen_server() as available:
+        if not available:
+            yield None
+            return
+        with _root_trace(trace_name, inputs) as root:
+            yield root
+
+
+@contextmanager
+def _root_trace(
     trace_name: str, inputs: Optional[Dict[str, Any]] = None
 ) -> Iterator[Any]:
     """Start a root trace using fluent API if available; otherwise no-op context.

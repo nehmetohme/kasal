@@ -116,12 +116,16 @@ setup as the dispatcher and the builder. Each turn is one `chat_kickoff:<run>` t
 in the teamspace's experiment: the prompt sent to the model, the answer, and the
 chat session. Under it is one `TOOL` span per tool the chat called, MCP tools
 included: its name, its arguments (credentials masked), its result or error, and how
-long it took. It has no per-call LLM spans. Gates #1 and #2 apply as above, and a local
-MLflow server is not used for chat.
+long it took. It has no per-call LLM spans. Gates #1 and #2 apply as above.
 
-Outside Databricks Apps the MLflow binding is shared by the whole server process.
-A chat turn that starts while another teamspace holds it is not traced, so its trace
-never lands in another teamspace's experiment.
+Without a Databricks workspace, a chat is traced on the teamspace's **Local MLflow
+server** (Configuration → MLflow), as crews and flows are. Gate #2 does not apply
+there. Routing a message and generating a crew are traced on it too, each as a trace
+of its own.
+
+Outside Databricks Apps MLflow is shared by the whole server process. A chat turn
+that starts while another teamspace holds it, or while a job uses another MLflow
+server, is not traced, so its trace never lands in another teamspace's experiment.
 
 ## Evaluating finished runs
 
@@ -151,7 +155,8 @@ running, the evaluation is refused with a message and nothing is stored.
 MLflow works with one server at a time in the Kasal process. When teamspaces use
 different ones, a job for the other server waits until the running evaluations and
 optimizations are done; if that takes too long, it stops with "MLflow is in use
-with another server". A chat of a teamspace on Databricks is not traced in that time.
+with another server". A chat whose traces go to the other server is not traced in that
+time.
 
 ## Verifying it works (backend log)
 

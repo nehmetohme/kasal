@@ -10,8 +10,9 @@ blocking calls and changes process-wide MLflow state.
 
 Where the trace goes:
 
-- On Databricks Apps the parent setup binds the teamspace's trace destination
-  to the turn's own context, so concurrent turns each write to their own.
+- On Databricks Apps, and on an MLflow server of the teamspace's own, the parent
+  setup binds the trace destination to the turn's own context, so concurrent
+  turns each write to their own.
 - Elsewhere the binding is process-wide. The root opens only while it is this
   teamspace's and no other setup is in flight, checked in the same synchronous
   step that opens it (a trace's experiment is fixed when its root starts).
@@ -30,6 +31,7 @@ import logging
 from typing import Optional, Protocol
 
 from src.services.chat.turn_trace_tools import tool_calls_traced
+from src.services.mlflow.own_server import own_server_chosen
 from src.utils.databricks_app import is_databricks_app
 from src.utils.user_context import GroupContext
 
@@ -58,7 +60,7 @@ async def _tracing_ready(group_context: Optional[GroupContext]) -> bool:
 
 
 def _destination_is_ours(group_context: Optional[GroupContext]) -> bool:
-    if is_databricks_app():
+    if is_databricks_app() or own_server_chosen():
         return True  # bound to this turn's context by the setup
     from src.services.mlflow.mlflow_parent_setup import owns_process_binding
 
@@ -134,6 +136,7 @@ async def kickoff_with_mlflow_trace(
             extract_trace_outputs,
             set_trace_attributes,
         )
+        from src.services.mlflow.trace_context import outside_any_trace
         from src.services.mlflow.tracing import start_root_trace
 
         ready = await _tracing_ready(group_context)
@@ -163,7 +166,11 @@ async def kickoff_with_mlflow_trace(
             "binding — chat kickoff untraced"
         )
         return await _do()
-    with start_root_trace(f"chat_kickoff:{run_name or trace_context}", inputs) as root:
+    # The message's dispatch started this turn from inside its own trace.
+    with (
+        outside_any_trace(),
+        start_root_trace(f"chat_kickoff:{run_name or trace_context}", inputs) as root,
+    ):
         _tag_session(config, group_context)
         try:
             set_trace_attributes(root, flow_config, logger, run_name=run_name)
