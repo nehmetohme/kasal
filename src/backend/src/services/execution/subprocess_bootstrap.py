@@ -145,7 +145,7 @@ async def open_child_database() -> bool:
     from src.services.settings import engine_settings_loader
     from src.utils.databricks_auth import prime_run_credential
 
-    # This child's run loop owns the shared SQLite connection; crew threads and
+    # This child's run loop owns the main SQLite engine; crew threads and
     # telemetry writers that open their own loops get private connections.
     register_db_owner_loop()
     lakebase_active = await activate_lakebase_in_subprocess()

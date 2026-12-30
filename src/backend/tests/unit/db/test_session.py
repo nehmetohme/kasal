@@ -208,23 +208,29 @@ class TestModuleLevelConfiguration:
 
         assert engine is not None
 
-    def test_sqlite_engine_uses_staticpool(self):
-        """SQLite uses StaticPool: NullPool opens a fresh aiosqlite connection
-        per checkout, so concurrent writers (API loop, trace/logs writer, OTel
-        exporter, flow/crew subprocess) contend for SQLite's single write lock
-        and fail with "database is locked" under load. StaticPool shares ONE
-        connection so writes serialize through it; WAL + busy_timeout +
-        check_same_thread=False keep it safe across threads. (Reverts the
-        StaticPool->NullPool switch from 205b5f57.)"""
+    def test_a_sqlite_file_gives_each_session_its_own_connection(self):
+        """One shared connection let a request undo another one's save (see
+        test_a_save_is_not_lost.py, which also covers "database is locked")."""
+        from sqlalchemy.pool import AsyncAdaptedQueuePool
+
+        from src.db.session import get_sqlite_pool_options
+
+        options = get_sqlite_pool_options("sqlite+aiosqlite:////data/app.db")
+        assert options["poolclass"] is AsyncAdaptedQueuePool
+        # The limits of the PostgreSQL pool: the same code runs on both.
+        assert (options["pool_size"], options["max_overflow"]) == (20, 10)
+
+    def test_an_in_memory_sqlite_database_keeps_one_connection(self):
+        """A second connection to ``:memory:`` would open another, empty database."""
         from sqlalchemy.pool import StaticPool
 
         from src.config.settings import settings
-        from src.db.session import engine, get_sqlite_poolclass
+        from src.db.session import engine, get_sqlite_pool_options
 
-        assert get_sqlite_poolclass() is StaticPool
-        # When this test environment actually runs on SQLite, the live engine
-        # must be using it too.
-        if str(settings.DATABASE_URI).startswith("sqlite"):
+        uri = "sqlite+aiosqlite:///:memory:"
+        assert get_sqlite_pool_options(uri) == {"poolclass": StaticPool}
+        # The unit tests run on such a database, so their engine must use it.
+        if ":memory:" in str(settings.DATABASE_URI):
             assert isinstance(engine.pool, StaticPool)
 
     def test_sync_session_factory_exists(self):

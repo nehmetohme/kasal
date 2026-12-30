@@ -289,12 +289,10 @@ class AgentService(BaseService[Agent, AgentCreate]):
         Returns:
             True if agent was deleted, False if not found
         """
-        # Run the delete + commit on a private connection. On SQLite the request
-        # session rides the shared StaticPool connection, so a concurrent
-        # request's commit/rollback (the frontend fires many DELETEs at once) can
-        # silently discard this committed delete — the agents "come back". A
-        # private connection (get_isolated_db_session) commits durably and is
-        # immune to that interference.
+        # Run the delete + commit on a session of its own (get_isolated_db_session).
+        # When SQLite requests shared one connection, a concurrent request (the
+        # frontend fires many DELETEs at once) could silently discard this
+        # committed delete, and the agents "came back".
         from src.db.session import get_isolated_db_session
 
         async with get_isolated_db_session() as session:

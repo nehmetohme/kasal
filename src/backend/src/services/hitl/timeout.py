@@ -50,10 +50,8 @@ class HITLTimeoutService:
         await self._reap_abandoned_gates()
 
         # The first expiry pass waits one interval. Startup is when the rest of
-        # the process writes: on SQLite every session shares one connection
-        # (StaticPool), and this sweep's commit fails with "cannot commit
-        # transaction - SQL statements in progress" whenever another coroutine's
-        # write is still pending on it. The reap above has already closed what a
+        # the process writes, and SQLite lets one connection write at a time, so a
+        # sweep then would hold the others up. The reap above has already closed what a
         # restart left open, so nothing is lost by waiting.
         while self._running:
             # Wait for next check interval

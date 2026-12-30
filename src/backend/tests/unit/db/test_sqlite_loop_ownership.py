@@ -1,7 +1,7 @@
-"""The shared SQLite connection belongs to one event loop.
+"""The main SQLite engine belongs to one event loop.
 
-Regression for the StaticPool cross-loop failure: a session opened on a loop
-other than the owner used the shared aiosqlite connection, whose asyncio.Lock
+Regression for the cross-loop failure: a session opened on a loop other than
+the owner used one of its aiosqlite connections, whose asyncio.Lock
 binds to the first loop that waits on it. The next waiter on another loop got
 ``RuntimeError: ... is bound to a different event loop`` and its thread could
 hang at 0 % CPU. Seen in production in the OTel DB exporter's writes.
@@ -17,7 +17,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import event, func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
-from sqlalchemy.pool import NullPool, StaticPool
+from sqlalchemy.pool import NullPool
 
 from src.db import engine_state
 from src.db import session as session_mod
@@ -28,7 +28,7 @@ JOIN_TIMEOUT = 60.0
 
 @pytest.fixture
 async def file_sqlite(tmp_path, monkeypatch):
-    """A file-backed SQLite stack: shared StaticPool engine, owner reset."""
+    """A file-backed SQLite stack: the app's main engine, owner reset."""
     import src.models.all_models  # noqa: F401 - registers every table on Base
     from src.models.base import Base
 
@@ -38,7 +38,7 @@ async def file_sqlite(tmp_path, monkeypatch):
     monkeypatch.setattr(engine_state, "settings", SimpleNamespace(DATABASE_URI=uri))
     shared = create_async_engine(
         uri,
-        poolclass=StaticPool,
+        **session_mod.get_sqlite_pool_options(uri),
         connect_args={"check_same_thread": False},
     )
     event.listen(shared.sync_engine, "connect", session_mod.configure_sqlite)
@@ -46,7 +46,7 @@ async def file_sqlite(tmp_path, monkeypatch):
     monkeypatch.setattr(session_mod, "_local_session_factory", shared_factory)
     monkeypatch.setattr(session_mod.async_session_factory, "_factory", shared_factory)
     # On SQLite the fresh-engine helper reads ``nullpool_engine``, which is the
-    # same shared StaticPool engine, so it must point at the file too.
+    # same engine, so it must point at the file too.
     monkeypatch.setattr(session_mod, "engine", shared)
     monkeypatch.setattr(session_mod, "nullpool_engine", shared)
     monkeypatch.setattr(session_mod, "pooled_engine", shared)
@@ -148,8 +148,8 @@ async def test_foreign_loop_session_fails_loudly_under_pytest_without_opt_in(
 async def test_memory_and_in_memory_sqlite_are_never_routed():
     """``:memory:`` cannot be shared across connections, and Postgres pools per
     checkout: neither may take the private path, from any loop."""
-    assert not ownership.shared_connection_applies("sqlite+aiosqlite:///:memory:")
-    assert not ownership.shared_connection_applies("postgresql+asyncpg://u:p@h/db")
+    assert not ownership.is_file_database("sqlite+aiosqlite:///:memory:")
+    assert not ownership.is_file_database("postgresql+asyncpg://u:p@h/db")
     assert ownership.needs_private_connection("sqlite+aiosqlite:///:memory:") is False
 
     def foreign() -> bool:

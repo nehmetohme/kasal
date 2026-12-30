@@ -165,9 +165,8 @@ class MLflowService:
             )
         # The service is the transaction boundary. Commit HERE, before the
         # provisioning below: it makes network calls (Databricks / the local
-        # server) that can take seconds, and on SQLite's shared connection an
-        # uncommitted write held across them blocks every other writer and can
-        # be discarded by another request's rollback (services/CLAUDE.md).
+        # server) that can take seconds, and on SQLite an uncommitted write held
+        # across them blocks every other writer (services/CLAUDE.md).
         await self.session.commit()
         if enabled is not None:
             self._invalidate_parent_setup()

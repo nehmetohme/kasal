@@ -201,9 +201,9 @@ async def _write_trace(
         from src.db.session import get_isolated_db_session
         from src.services.trace.service import ExecutionTraceService
 
-        # A PRIVATE connection, like every other out-of-band trace writer. On
-        # SQLite all routed sessions share one StaticPool connection: the
-        # request's session returning it (rollback on return) discarded this
+        # A PRIVATE connection, like every other out-of-band trace writer. When
+        # SQLite sessions shared one connection, the request's session returning
+        # it (rollback on return) discarded this
         # row's uncommitted INSERT, the refresh then failed, and validating the
         # expired row raised "15 validation errors ... MissingGreenlet".
         async with get_isolated_db_session() as session:

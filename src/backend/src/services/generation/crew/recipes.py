@@ -76,10 +76,10 @@ class RecipeHooksMixin(CrewGenerationBase):
     async def _isolated_session_ctx(self) -> AsyncContextManager[AsyncSession]:
         """A PRIVATE-connection session context, matching the generation flow.
 
-        Never the shared StaticPool ``async_session_factory``: on SQLite that is
-        one connection, and a concurrent commit/rollback on it can discard an
-        agent this generation already committed, breaking the next task's
-        agent_id foreign key. That is a fixed regression with a test guarding it
+        Never the plain ``async_session_factory``: with a connection that other
+        sessions use too, a concurrent commit/rollback discarded an agent this
+        generation had already committed, breaking the next task's agent_id
+        foreign key. That is a fixed regression with a test guarding it
         — recipe work must not reintroduce it just because its own writes look
         harmless.
         """

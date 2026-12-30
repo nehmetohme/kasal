@@ -17,10 +17,10 @@ logger = logging.getLogger(__name__)
 
 # One in-flight get-or-create per email, process-wide.
 #
-# The read-then-write in get_or_create_user_by_email is not atomic, and on SQLite
-# it cannot be made safe by retrying. The SQLite engine uses StaticPool — ONE
-# shared connection (see db/session.get_sqlite_poolclass) — so two concurrent
-# callers land in the SAME transaction:
+# The read-then-write in get_or_create_user_by_email is not atomic. On an
+# in-memory SQLite database (unit tests) it cannot be made safe by retrying: that
+# engine has ONE shared connection (see db/engine_state.get_sqlite_pool_options),
+# so two concurrent callers land in the SAME transaction:
 #
 #   A: SELECT -> none      B: SELECT -> none
 #   A: INSERT (flush)      B: INSERT (flush) -> UNIQUE violation, because it

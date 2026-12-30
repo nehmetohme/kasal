@@ -350,14 +350,11 @@ class KasalDBSpanExporter(SpanExporter):
         group_context: Optional[Any] = None,
         max_workers: int = 1,
     ):
-        # max_workers MUST be 1: each write runs in its own fresh event loop
-        # (create_and_run_loop) but the dev SQLite app.db uses a single-connection
-        # StaticPool. Two concurrent writer threads sharing that one connection
-        # across loops races and SILENTLY DROPS commits (observed: a task's
-        # ``memory_write`` span "Wrote 1/1" yet never lands in the table). It also
-        # drives the StaticPool reset errors/hangs at teardown. Serialising writes
-        # makes the single connection safe. The high span volume from
-        # memory is what exposed this.
+        # Keep max_workers at 1: each write runs in its own fresh event loop
+        # (create_and_run_loop), and SQLite lets one connection write at a time, so
+        # a second writer thread would only wait for the first. With the single
+        # shared connection SQLite once had, two of them silently dropped commits
+        # (a task's ``memory_write`` span "Wrote 1/1" yet never in the table).
         self._job_id = job_id
         self._group_context = group_context
         self._executor = ThreadPoolExecutor(max_workers=max_workers)

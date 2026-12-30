@@ -88,24 +88,27 @@ def get_sqlite_connect_args(database_uri: str) -> Dict[str, object]:
     return {}
 
 
-def get_sqlite_poolclass() -> type[StaticPool]:
-    """Pool class for the SQLite engine: StaticPool.
+def get_sqlite_pool_options(database_uri: str) -> Dict[str, object]:
+    """Pool settings for the SQLite engine: one connection per session.
 
-    NullPool opens a FRESH aiosqlite connection per checkout, so every
-    concurrent writer (API loop, trace/logs writer, OTel exporter thread,
-    flow/crew subprocess) gets its own connection. On SQLite — a single-writer
-    database — those connections contend for the one write lock and, once write
-    load grows (memory/chat-session writes, multi-crew HITL flow resumes),
-    callers exceed busy_timeout and fail with "database is locked".
+    A SQLite transaction belongs to the CONNECTION. While every session shared
+    one (``StaticPool``), a session that ended or rolled back also undid the
+    pending save of any other session, and that one then committed nothing and
+    reported success. With a connection each, a session's transaction is its own,
+    as it is on PostgreSQL, and the pool has the same size as there.
 
-    StaticPool shares ONE connection so writes serialize through it, which
-    eliminates that contention. WAL mode + busy_timeout (configure_sqlite) plus
-    check_same_thread=False keep the shared connection safe across threads. This
-    reverts the StaticPool->NullPool switch from 205b5f57; that switch was made
-    to avoid MissingGreenlet / "Cannot operate on a closed database" at
-    cross-loop teardown, so watch for those if connection lifetimes change.
+    The shared connection was a workaround for "database is locked": SQLite lets
+    one connection write at a time. Now a second writer WAITS for the first
+    (``busy_timeout``, see configure_sqlite), and WAL lets readers carry on. The
+    wait only runs out when a session keeps a write open during slow work, so
+    commit before a model call or an HTTP request.
+
+    ``:memory:`` (unit tests) keeps one shared connection: each connection to it
+    would open its own, empty database.
     """
-    return StaticPool
+    if not sqlite_loop_ownership.is_file_database(database_uri):
+        return {"poolclass": StaticPool}
+    return {"poolclass": AsyncAdaptedQueuePool, "pool_size": 20, "max_overflow": 10}
 
 
 isolation_level = get_isolation_level(str(settings.DATABASE_URI))
@@ -115,25 +118,18 @@ connect_args = get_sqlite_connect_args(str(settings.DATABASE_URI))
 # Strategy: Use pooled connections for main app, NullPool for background tasks
 
 if str(settings.DATABASE_URI).startswith("sqlite"):
-    # SQLite: StaticPool — ONE shared aiosqlite connection so concurrent writers
-    # serialize through it instead of each opening its own connection and
-    # contending for SQLite's single write lock ("database is locked"). WAL mode
-    # + busy_timeout (configure_sqlite, applied via the "connect" event) and
-    # check_same_thread=False keep the shared connection safe across threads.
-    # See get_sqlite_poolclass() for the NullPool trade-off (205b5f57).
-    logger.info(
-        "SQLite detected - using StaticPool (single shared connection) to "
-        "serialize writes and avoid 'database is locked'"
-    )
+    # SQLite: a connection per session, so that no session can commit or roll
+    # back another one's work. See get_sqlite_pool_options().
+    logger.info("SQLite detected - each session gets its own connection")
     engine = create_async_engine(
         str(settings.DATABASE_URI),
         echo=SQL_DEBUG,
         future=True,
-        poolclass=get_sqlite_poolclass(),
         connect_args={
             **connect_args,
             "check_same_thread": False,
         },
+        **get_sqlite_pool_options(str(settings.DATABASE_URI)),
     )
     # For SQLite, both engines are the same
     pooled_engine = engine
@@ -411,18 +407,13 @@ def _exit_request_session(tokens: _RequestSessionTokens) -> None:
 
 
 # ── Isolated DB session on a PRIVATE connection ───────────────────────────
-# SQLite runs on a SINGLE shared connection (StaticPool — see
-# get_sqlite_poolclass). SQLite transactions are per-connection, but every
-# AsyncSession in the process checks out that one connection, so concurrent
-# sessions corrupt each other's transaction boundaries: a concurrent
-# rollback/close can silently discard another session's just-committed (or
-# pending) writes. That bit progressive crew generation — across the
-# seconds-long per-task LLM calls, a concurrent request's session on the shared
-# connection clobbered a committed agent row, so the next task INSERT failed the
-# agent_id foreign key ("FOREIGN KEY constraint failed"). A session on its OWN
-# connection (its own aiosqlite queue) is immune to that interference.
-# PostgreSQL/Lakebase already give each pooled checkout a private connection, so
-# this only needs special handling for SQLite.
+# A connection that is opened for one session and closed after it, on whichever
+# event loop asks. The main engine's pooled connections stay on the loop that
+# opened them (sqlite_loop_ownership), so work on any other loop comes here. The
+# engine is older than the main engine's pool: it first protected single writes
+# while all SQLite sessions still shared one connection.
+# PostgreSQL/Lakebase have their own answer for other loops, so this is only for
+# SQLite.
 _isolated_sqlite_engine: Optional[AsyncEngine] = None
 _isolated_sqlite_session_factory: Optional[async_sessionmaker[AsyncSession]] = None
 
@@ -432,11 +423,8 @@ def _get_isolated_sqlite_session_factory() -> async_sessionmaker[AsyncSession]:
 
     NullPool hands out a FRESH aiosqlite connection per checkout (closed on
     return), so the caller's whole unit of work runs on a connection no other
-    session touches. Only one such connection is added per crew-generation run
-    (not the per-query NullPool storm that the 205b5f57 StaticPool switch was
-    reverting), and it sits idle/lock-free between the per-entity commits, so
-    WAL + busy_timeout absorb the brief write-lock overlap with the shared
-    connection.
+    session touches. WAL + busy_timeout absorb the brief write-lock overlap with
+    the main engine's connections.
     """
     global _isolated_sqlite_engine, _isolated_sqlite_session_factory
     if _isolated_sqlite_session_factory is None:
@@ -460,10 +448,10 @@ def _get_isolated_sqlite_session_factory() -> async_sessionmaker[AsyncSession]:
 
 def foreign_loop_session_factory() -> Optional[async_sessionmaker[AsyncSession]]:
     """The private-connection factory when the CURRENT loop must not use the
-    shared SQLite connection; otherwise None (use the shared engine).
+    main SQLite engine; otherwise None (use the main engine).
 
     Call it from the loop that is about to await the session. It is the single
-    decision point for "shared or private" on SQLite, used by
+    decision point for "main engine or private" on SQLite, used by
     ``_SwappableSessionFactory``, ``get_local_db`` and
     ``execute_db_operation_with_fresh_engine``. Postgres and ``:memory:`` always
     get None, so their behaviour is unchanged.

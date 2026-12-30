@@ -16,9 +16,9 @@ Lakebase-aware engine for that thread — the same mechanism crew threads alread
 rely on.
 
 Session choice: ``get_isolated_db_session``, NOT ``routed_scoped_session``, and the
-new-loop-per-call above is exactly why. The router hands back the shared StaticPool
-connection, which is bound to whichever loop first opened it — so the second call
-gets "Future attached to a different loop" / "Event loop is closed". The isolated
+new-loop-per-call above is exactly why. The router hands back a connection
+from the main engine's pool, which is bound to the loop that opened it — so the
+second call gets "Future attached to a different loop" / "Event loop is closed". The isolated
 helper gives this thread a PRIVATE connection, and it honours Lakebase by the same
 signal the reads use: it checks ``is_lakebase_enabled()`` itself and opens a
 Lakebase session when enabled — independent of whether this process happened to
@@ -119,8 +119,8 @@ class KasalFlowPersistence(FlowPersistence):
         # NOTE: we deliberately do NOT run CREATE TABLE here. The flow_states table
         # is created by create_all at app startup (the model is registered in
         # src/models/__init__.py). Running DDL on every flow build takes a SQLite
-        # EXCLUSIVE lock and contends with the app's single shared write connection
-        # (StaticPool) — a cause of "database is locked". init_db() is kept for the
+        # EXCLUSIVE lock and holds up every other writer — a cause of
+        # "database is locked". init_db() is kept for the
         # FlowPersistence contract and as a lazy self-heal if a write ever finds the
         # table missing (see _execute_with_retry).
 

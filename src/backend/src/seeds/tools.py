@@ -596,9 +596,9 @@ def _seed_session() -> AsyncSession:
     """A session of the factory as it is now, on a connection of its own on local SQLite.
 
     The seeders run in the background while the server (or the in-process SDK) serves. On
-    local SQLite every session shares one connection (StaticPool); a write there runs with
-    RETURNING, and the adapter reads its rows in a step after executing it. This seeder's
-    commit landing between the two failed with "cannot commit transaction - SQL statements in
+    local SQLite every session used to share one connection; a write runs with RETURNING,
+    and the adapter reads its rows in a step after executing it. This seeder's commit
+    landing between the two failed with "cannot commit transaction - SQL statements in
     progress" (2 of 29 tools in a live run). A Lakebase-swapped factory hands out private connections already, and is used
     as it is: the session still follows the factory as it stands when the row is written.
     """

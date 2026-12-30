@@ -8,9 +8,8 @@ sent as it is.
 
 Why this module never touches the database or an event loop. The sign-in that
 decides WHICH credential applies (a group's PAT is read from the database) runs
-once, when the run opens. A renewal only calls the SDK. The database connection is
-shared by every event loop in the process (SQLite runs on one StaticPool
-connection), and SQLAlchemy guards that connection with an ``asyncio.Lock``
+once, when the run opens. A renewal only calls the SDK. A database connection
+belongs to the event loop that opened it: SQLAlchemy guards it with an ``asyncio.Lock``
 (``_execute_mutex`` in ``sqlalchemy/connectors/asyncio.py``, created per adapted
 connection). That lock binds to the first loop that has to wait on it: a second
 loop then raises "bound to a different event loop", and a release from another

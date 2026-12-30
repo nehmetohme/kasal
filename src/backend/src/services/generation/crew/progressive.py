@@ -275,10 +275,10 @@ class ProgressiveGenerationMixin(CrewGenerationBase):
         opens a standalone one. It routes to Lakebase when enabled, matching
         ``get_smart_db_session()``, so reads and writes hit the same database.
         On SQLite it is a PRIVATE connection (``get_isolated_db_session``) rather
-        than the shared StaticPool one: this flow commits an agent, then makes a
-        seconds-long LLM call, then inserts a task referencing it, and on a
-        shared connection a concurrent commit or rollback in that window can
-        discard the committed agent and fail the task's agent_id foreign key.
+        than one from the main engine: this flow commits an agent, then makes a
+        seconds-long LLM call, then inserts a task referencing it. On a connection
+        shared with other sessions, a commit or rollback in that window discarded
+        the committed agent and failed the task's agent_id foreign key.
         """
         from src.db.database_router import (
             get_lakebase_config_from_db,

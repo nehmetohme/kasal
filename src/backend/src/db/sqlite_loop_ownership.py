@@ -1,26 +1,26 @@
-"""Which event loop may use the shared SQLite connection.
+"""Which event loop may use the main SQLite engine.
 
 Why this exists
 ---------------
-A file-backed SQLite engine runs on ONE aiosqlite connection (``StaticPool``,
-see ``src/db/session.py``). SQLAlchemy's async adapter serialises every statement
-on that connection with an ``asyncio.Lock``. An ``asyncio.Lock`` binds to the
-first event loop that has to WAIT on it, and any other loop that later waits on
-the same lock fails with ``RuntimeError: <asyncio.locks.Lock ...> is bound to a
+A file-backed SQLite engine keeps a pool of aiosqlite connections (see
+``get_sqlite_pool_options`` in ``src/db/engine_state.py``) and hands them out
+again. SQLAlchemy's async adapter serialises the statements of a connection with
+an ``asyncio.Lock``. An ``asyncio.Lock`` binds to the first event loop that has to
+WAIT on it, and any other loop that later waits on the same lock fails with ``RuntimeError: <asyncio.locks.Lock ...> is bound to a
 different event loop``. When the failing caller is a worker thread, the run can
 also stall forever at 0 % CPU.
 
 Kasal has several loops that touch the database: the FastAPI loop, the crew and
 flow child's loop, and a fresh ``asyncio.run`` / ``create_and_run_loop`` loop in
 nearly every worker thread (the OTel span exporter, run status writers, tool
-bridges). So the shared connection is only safe on ONE loop, the owner.
+bridges). So the pooled connections are only safe on ONE loop, the owner.
 
 The rule
 --------
 * The owner is registered at startup (``register_db_owner_loop``): the FastAPI
   lifespan, and the crew/flow child's ``open_child_database``. If nothing
   registered one, the first live loop that opens a session claims it.
-* A session created on the owner uses the shared connection, as before.
+* A session created on the owner uses the main engine.
 * A session created on any OTHER loop takes a PRIVATE connection instead (the
   NullPool engine ``get_isolated_db_session`` already uses). WAL plus
   ``busy_timeout`` serialise the writes across connections.
@@ -54,8 +54,8 @@ _foreign_sessions_allowed: contextvars.ContextVar[bool] = contextvars.ContextVar
 
 
 def register_db_owner_loop(loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
-    """Declare ``loop`` (default: the running loop) as the owner of the shared
-    SQLite connection. Call it from the loop that will run the process's
+    """Declare ``loop`` (default: the running loop) as the owner of the main
+    SQLite engine. Call it from the loop that will run the process's
     database work. Registering again replaces the owner."""
     global _owner_loop
     target = loop if loop is not None else asyncio.get_running_loop()
@@ -95,9 +95,9 @@ def _under_pytest() -> bool:
     return "pytest" in sys.modules
 
 
-def shared_connection_applies(database_uri: str) -> bool:
-    """Whether ``database_uri`` is a file-backed SQLite database. Only that
-    engine has the shared single connection this module guards."""
+def is_file_database(database_uri: str) -> bool:
+    """Whether ``database_uri`` is a file-backed SQLite database: the one kind
+    this module guards. Several connections to it see the same data."""
     uri = str(database_uri)
     if not uri.startswith("sqlite"):
         return False
@@ -113,7 +113,7 @@ def needs_private_connection(database_uri: str) -> bool:
     Raises ``RuntimeError`` under pytest when the call is foreign and the test
     has not opted in. Production routes and logs once per process."""
     global _routing_logged, _owner_loop
-    if not shared_connection_applies(database_uri):
+    if not is_file_database(database_uri):
         return False
     try:
         current = asyncio.get_running_loop()
@@ -127,8 +127,8 @@ def needs_private_connection(database_uri: str) -> bool:
             return False
     if _under_pytest() and not _foreign_sessions_allowed.get():
         raise RuntimeError(
-            "A session on the shared SQLite connection was requested from a loop "
-            "that does not own it. The shared aiosqlite connection's asyncio.Lock "
+            "A session on the main SQLite engine was requested from a loop "
+            "that does not own it. A pooled aiosqlite connection's asyncio.Lock "
             "binds to one loop, so this would fail or hang. Run the work on the "
             "owner loop, or give the test allow_foreign_loop_sessions()."
         )

@@ -34,12 +34,12 @@ async def _on_private_connection(
     """Run ``operation`` on a session whose connection no other session shares.
 
     The deferred run name is written by a background task, after an LLM call, while the run
-    itself starts and is polled. On SQLite every other session shares one connection
-    (StaticPool); a write there runs with RETURNING, and the adapter reads its rows in a
-    second step after executing it. A commit that lands between the two fails with "cannot
-    commit transaction - SQL statements in progress" (seen in a live run).
-    ``get_isolated_db_session`` gives this write its own connection there (it waits for the
-    other write's lock instead), and the same database as the reads on Lakebase.
+    itself starts and is polled. A write runs with RETURNING, and the SQLite adapter reads
+    its rows in a second step after executing it. When all sessions shared one connection,
+    a commit landing between the two failed with "cannot commit transaction - SQL statements
+    in progress" (seen in a live run). ``get_isolated_db_session`` gives this write its own
+    connection (it waits for the other write's lock instead), and the same database as the
+    reads on Lakebase.
     """
     from src.db.session import get_isolated_db_session
 
@@ -565,8 +565,8 @@ class ExecutionStatusService:
 
         Takes the session it is given rather than opening one. The no-session
         branch below writes this row on a PRIVATE connection on purpose; asking
-        the router for a second session here would quietly reintroduce the
-        shared connection that branch exists to avoid.
+        the router for a second session here would quietly put part of the work
+        on another connection.
 
         Never raises: a run must not fail because the engine setting could not
         be read. A NULL column reads as "kasal", which is what every run before
@@ -637,8 +637,8 @@ class ExecutionStatusService:
                 )
             # No caller-supplied session: write the parent row on a PRIVATE
             # connection (get_isolated_db_session = a dedicated NullPool engine
-            # on SQLite). The helper used here before rode the shared
-            # StaticPool connection, so a concurrent run's commit/rollback — or
+            # on SQLite). The helper used here before rode a connection
+            # shared by all sessions, so a concurrent run's commit/rollback — or
             # the request session being closed when the response returned, while
             # this still ran in a background task ("sqlite3.ProgrammingError:
             # Cannot operate on a closed database") — could silently discard the

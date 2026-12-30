@@ -191,7 +191,7 @@ must confirm the injected env reaches the spawned interpreter (env is inherited 
 ### Q4 — First-run / no-Lakebase fallback ✅ Intact under both options
 
 When `is_lakebase_enabled()` is `False`, the session factory uses
-`settings.DATABASE_URI` (local SQLite, StaticPool/WAL). Both options skip the seed
+`settings.DATABASE_URI` (local SQLite, WAL). Both options skip the seed
 when no env + no row exist, so fresh dev installs boot on SQLite exactly as today.
 
 ### Net effect on the recommendation

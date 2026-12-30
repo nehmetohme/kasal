@@ -42,17 +42,15 @@ async def execute_db_operation_with_fresh_engine(
     IMPORTANT: Reuses the global engine instead of creating fresh engines.
     This prevents:
     - WAL checkpoint interruption during engine disposal
-    - Connection lifecycle conflicts with StaticPool
     - Silent data loss from incomplete checkpoints
     - "file is not a database" corruption errors
 
     Based on 2025 SQLite best practices research which showed that:
-    - Creating and disposing StaticPool engines repeatedly violates its design
     - Engine disposal can interrupt WAL checkpoint operations
     - Multiple competing engines cause checkpoint conflicts
     - Proper pattern: Reuse long-lived global engine
 
-    For SQLite: Uses the global StaticPool engine (single connection)
+    For SQLite: Uses the global engine (one connection per session)
     For PostgreSQL: Uses dedicated NullPool engine for background tasks
 
     Args:
@@ -62,12 +60,12 @@ async def execute_db_operation_with_fresh_engine(
         The result of the operation
     """
     # Import the global nullpool_engine from session.py
-    # For SQLite: nullpool_engine = engine (same StaticPool)
+    # For SQLite: nullpool_engine = engine (the same object)
     # For PostgreSQL: nullpool_engine = separate NullPool for background tasks
     from src.db.session import foreign_loop_session_factory, nullpool_engine
 
     # Off the owner loop on SQLite, take a private connection instead of the
-    # shared one (see src/db/sqlite_loop_ownership.py). Otherwise reuse the
+    # main engine's (see src/db/sqlite_loop_ownership.py). Otherwise reuse the
     # EXISTING global engine: no engine creation, no disposal.
     session_factory = foreign_loop_session_factory()
     if session_factory is None:

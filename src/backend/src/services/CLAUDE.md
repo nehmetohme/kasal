@@ -214,11 +214,11 @@ comments recording the removal are still there (`flow_repository.py`,
 |---|---|
 | Inside an HTTP request | the injected `SessionDep` — do not open anything |
 | Background task, subprocess, tool — anything outside a request | `routed_scoped_session()` |
-| A commit spanning a slow LLM call on SQLite | `get_isolated_db_session()` (a private connection; the shared StaticPool one can have another request's rollback discard your committed row) |
+| A row that must be committed before the request ends (a subprocess reads it, or a slow model call follows) | `get_isolated_db_session()`, and commit before the slow part |
 | Code that runs on its OWN event loop (`new_event_loop`, a sync bridge) | `get_isolated_db_session()` — see below |
 
-**The loop trap.** On SQLite the router hands back the shared StaticPool
-connection, which is bound to whichever event loop first opened it. Code that
+**The loop trap.** On SQLite the router hands back a connection from
+the main engine's pool, which is bound to the event loop that opened it. Code that
 creates a *new* loop per call — `kasal_flow_persistence`, which bridges CrewAI's
 sync `FlowPersistence` hooks — then fails on the second call with "Future attached
 to a different loop" / "Event loop is closed". `get_isolated_db_session()` is the
@@ -230,8 +230,14 @@ relying on this process having hot-swapped the global factory.
 request's session when there is one and otherwise goes through the database ROUTER,
 which re-reads `is_lakebase_enabled()` on every call — so you do not have to know
 which situation you are in. The two `get_isolated_db_session()` rows are the only
-exceptions, and both are about CONNECTION isolation on SQLite, not about which
+exceptions, and both are about WHEN and WHERE the work commits, not about which
 database to use. Neither is licence to reach for the raw factory.
+
+**Never hold a save open while you wait.** Every session has a connection of its
+own, on SQLite too, so no request can undo another one's save. But SQLite lets one
+connection write at a time: from your first flush until you commit, every other
+writer waits, and after 20 seconds it fails with "database is locked". Commit before
+a model call, an HTTP request or a call that opens a session of its own to write.
 
 **There is exactly one helper, and that is deliberate.**
 `request_scoped_session` used to sit beside `routed_scoped_session` and has been

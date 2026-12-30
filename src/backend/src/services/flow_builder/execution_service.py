@@ -141,10 +141,9 @@ class FlowExecutionService:
         # NEW record: write it on a PRIVATE connection, NOT self.session. The
         # flow runs in a subprocess whose OTel trace writer inserts
         # execution_trace rows keyed by job_id (FK -> executionhistory.job_id).
-        # On SQLite self.session rides the shared StaticPool connection, and the
-        # subprocess's own connection can't reliably see this just-committed row,
-        # so every trace batch failed "FOREIGN KEY constraint failed" and the
-        # run's traces were lost. The crew path already writes its row on an
+        # The row must be committed before the subprocess starts, and self.session
+        # commits only when the request ends. Without it every trace batch failed
+        # "FOREIGN KEY constraint failed" and the run's traces were lost. The crew path already writes its row on an
         # isolated session for exactly this reason (see
         # ExecutionStatusService.create_execution). get_isolated_db_session is a
         # dedicated NullPool connection on SQLite and a normal (already-private)

@@ -139,9 +139,8 @@ def create_hitl_gate_method(
         # get_isolated_db_session, NOT routed_scoped_session: the gate runs
         # inside kickoff_async's concurrent asyncio.gather fan-out, and
         # routed_scoped_session reuses whatever session is in _request_session
-        # for this branch — one an outer block already committed/closed, or
-        # (on SQLite) the shared StaticPool connection another concurrent
-        # branch is mid-operation on. Reusing it makes create_approval_request's
+        # for this branch — one an outer block already committed/closed, or one
+        # another concurrent branch is mid-operation on. Reusing it makes create_approval_request's
         # flush land on a closed transaction ("This transaction is closed") or a
         # cross-loop connection ("MissingGreenlet"). The isolated helper gives
         # the gate a PRIVATE connection of its own (NullPool on SQLite; a fresh

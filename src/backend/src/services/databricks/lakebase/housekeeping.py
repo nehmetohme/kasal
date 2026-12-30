@@ -170,9 +170,9 @@ async def purge_older_than(cutoff: datetime) -> dict[str, int]:
     """Delete the execution data older than ``cutoff`` and commit; the count per table.
 
     Runs the entire purge on a PRIVATE connection (get_isolated_db_session = a
-    dedicated NullPool engine on SQLite), NOT the request session. The app shares
-    ONE SQLite connection (StaticPool), so when housekeeping ran on it a concurrent
-    crew write/commit interleaved into this long delete transaction and reset the
+    dedicated NullPool engine on SQLite), NOT the request session. When SQLite
+    requests shared one connection, a concurrent crew write/commit interleaved into
+    this long delete transaction and reset the
     connection-scoped ``PRAGMA defer_foreign_keys=ON`` — re-enabling per-statement
     FK checks, so the ``DELETE FROM executionhistory`` tripped a "FOREIGN KEY
     constraint failed" even though every child was already cleared. A private

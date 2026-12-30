@@ -42,7 +42,7 @@ from src.db.engine_state import (
 )
 from src.db.engine_state import get_isolation_level as get_isolation_level
 from src.db.engine_state import get_sqlite_connect_args as get_sqlite_connect_args
-from src.db.engine_state import get_sqlite_poolclass as get_sqlite_poolclass
+from src.db.engine_state import get_sqlite_pool_options as get_sqlite_pool_options
 from src.db.engine_state import isolation_level as isolation_level
 from src.db.engine_state import nullpool_engine as nullpool_engine
 from src.db.engine_state import pooled_engine as pooled_engine
@@ -146,7 +146,7 @@ def set_main_event_loop() -> None:
     except RuntimeError:
         logger.warning("Failed to capture main event loop")
         return
-    # The server's loop owns the shared SQLite connection (see
+    # The server's loop owns the main SQLite engine (see
     # sqlite_loop_ownership). Registered here, not at import: no loop exists then.
     sqlite_loop_ownership.register_db_owner_loop(main_event_loop)
 
@@ -307,15 +307,11 @@ async def routed_scoped_session() -> AsyncIterator[AsyncSession]:
 async def get_isolated_db_session() -> AsyncIterator[AsyncSession]:
     """Yield a session whose connection is NOT shared with any other session.
 
-    Use for a multi-step unit of work that interleaves DB writes with long
-    awaits (e.g. progressive crew generation: commit an agent, then make a
-    seconds-long LLM call, then insert a task referencing it). On the shared
-    SQLite connection a concurrent session's commit/rollback in that window can
-    silently discard the committed agent and break the task's foreign key; a
-    private connection removes that hazard. For SQLite this uses a dedicated
-    NullPool engine (private connection); for PostgreSQL/Lakebase, where each
-    pooled checkout is already private, it falls through to the normal (possibly
-    Lakebase-swapped) factory.
+    Use for work on an event loop of its own, and for a unit of work that must be
+    committed on its own while a request's session is open. For SQLite this uses a
+    dedicated NullPool engine: the connection is opened on the calling loop and
+    closed after the session. For PostgreSQL/Lakebase it falls through to the
+    normal (possibly Lakebase-swapped) factory.
     """
     if (
         str(settings.DATABASE_URI).startswith("sqlite")
@@ -349,7 +345,7 @@ async def get_isolated_db_session() -> AsyncIterator[AsyncSession]:
             yield session
     else:
         # PostgreSQL or a Lakebase-swapped factory: pooled connections are
-        # already per-checkout, so there is no shared-connection hazard.
+        # already per-checkout.
         async with async_session_factory() as session:
             yield session
 

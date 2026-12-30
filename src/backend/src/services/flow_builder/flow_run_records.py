@@ -132,9 +132,9 @@ async def execution_record(runner: RunnerPort, request: RunRequest) -> Execution
     # create_execution writes the row on a PRIVATE connection (see its
     # docstring): the flow runs in a subprocess whose OTel trace writer
     # inserts execution_trace rows keyed by job_id (FK ->
-    # executionhistory.job_id). On SQLite the request session rides the
-    # shared StaticPool connection and the subprocess's own connection
-    # can't reliably see this just-committed row, so every trace batch
+    # executionhistory.job_id). The row must be committed before the
+    # subprocess starts. On SQLite it once rode a connection shared with
+    # every other request, which could discard it, and every trace batch
     # failed "FOREIGN KEY constraint failed" (crew already avoids this
     # via ExecutionStatusService.create_execution's isolated session).
     execution = await runner.flow_execution_service.create_execution(
