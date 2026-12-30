@@ -37,7 +37,7 @@ _PROVIDER_PREFIXES = {
     "anthropic": "anthropic/",
     "gemini": "gemini/",
     "deepseek": "deepseek/",
-    "ollama": "ollama/",
+    "ollama": "",
     "custom": "",
 }
 
@@ -107,11 +107,8 @@ def register_seeded_context_windows(register: RegisterWindow) -> None:
             continue
         prefix = _PROVIDER_PREFIXES[provider]
         # The bare name is always registered by the writer; these are the extra
-        # spellings this provider's callers use. Ollama ids are normalized
-        # hyphen→colon before the call.
+        # spellings this provider's callers use.
         keys = [f"{prefix}{model_name}"] if prefix else []
-        if provider == "ollama" and "-" in model_name:
-            keys.append(f"{prefix}{model_name.replace('-', ':')}")
         register(model_name, context_window, keys=tuple(keys))
         registered_count += 1
         logger.debug(

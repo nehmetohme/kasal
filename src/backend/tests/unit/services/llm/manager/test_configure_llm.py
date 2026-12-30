@@ -165,18 +165,17 @@ class TestConfigureCrewaiLlm:
             assert call_kwargs["model"] == "anthropic/claude-3-5-sonnet-20241022"
 
     @pytest.mark.asyncio
-    async def test_ollama_provider_normalizes_hyphen(self):
-        config = make_model_config("llama3.2-latest", "ollama")
+    async def test_ollama_model_name_is_not_rewritten(self):
+        config = make_model_config("deepseek-r1:32b", "ollama")
         p_session, p_service = patch_session_and_config(config)
         with (
             p_session,
             p_service,
             patch("src.services.llm.llm_builders.LLM") as MockLLM,
         ):
-            await LLMManager.configure_kasal_llm("llama3.2-latest", "group-1", None)
+            await LLMManager.configure_kasal_llm("deepseek-r1:32b", "group-1", None)
             call_kwargs = MockLLM.call_args[1]
-            # Hyphens should be replaced with colons for Ollama
-            assert call_kwargs["model"] == "ollama/llama3.2:latest"
+            assert call_kwargs["model"] == "deepseek-r1:32b"
 
     @pytest.mark.asyncio
     async def test_databricks_standard_model(self):

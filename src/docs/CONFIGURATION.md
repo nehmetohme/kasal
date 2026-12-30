@@ -164,7 +164,7 @@ Model endpoints and model options are no longer environment variables. Each is a
 
 | Per-model setting | Default without one | Replaced |
 |---|---|---|
-| Endpoint URL (`params.api_base`) | A hosted provider's public API. A self-hosted provider's usual local port (vLLM `http://localhost:8081/v1`, Ollama `http://localhost:11434`, custom `http://127.0.0.1:8082/v1`), outside Databricks Apps only; inside Apps a self-hosted model without an endpoint is refused | `VLLM_BASE_URL`, `KAT_BASE_URL`, `OLLAMA_API_BASE`, `ANTHROPIC_API_BASE`, `GEMINI_API_BASE`, `DEEPSEEK_ENDPOINT`, `KIMI_ENDPOINT` |
+| Endpoint URL (`params.api_base`) | A hosted provider's public API. A self-hosted provider's usual local port (vLLM `http://localhost:8081/v1`, Ollama `http://localhost:11434`, called under `/v1`, custom `http://127.0.0.1:8082/v1`), outside Databricks Apps only; inside Apps a self-hosted model without an endpoint is refused | `VLLM_BASE_URL`, `KAT_BASE_URL`, `OLLAMA_API_BASE`, `ANTHROPIC_API_BASE`, `GEMINI_API_BASE`, `DEEPSEEK_ENDPOINT`, `KIMI_ENDPOINT` |
 | vLLM tool calling and tool choice (`params.supports_tools`, `params.tool_choice`) | On, `auto` | `VLLM_SUPPORTS_TOOLS`, `VLLM_TOOL_CHOICE` |
 | Output-token cap for the Databricks Responses API adapter (`params.output_token_cap`) | `16000` | `KASAL_RESPONSES_MAX_OUTPUT_TOKENS`, `KASAL_CODEX_MAX_OUTPUT_TOKENS` |
 | Reasoning effort | Support comes from the model-capabilities registry; whether a model uses it is its own reasoning setting | `KASAL_REASONING_EFFORT_DISABLED`, `KASAL_REASONING_EFFORT_MODELS` |

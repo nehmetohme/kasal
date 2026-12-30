@@ -13,7 +13,7 @@ Kasal ships a seeded model catalog defined in `src/backend/src/seeds/model_confi
 | Google Gemini | `gemini` | Disabled by default. Requires a Gemini API key. |
 | Anthropic | `anthropic` | Disabled by default. Requires an Anthropic API key. |
 | DeepSeek | `deepseek` | Disabled by default. Requires a DeepSeek API key. |
-| Ollama | `ollama` | Self-hosted, local models. |
+| Ollama | `ollama` | Self-hosted, local models. The `name` is the one `ollama list` shows, for example `llama3.2:latest`. The endpoint URL, set on the model in Configuration → Models, works with or without `/v1`. |
 | vLLM | `vllm` | Self-hosted, OpenAI-compatible serving endpoint (endpoint URL set on the model in Configuration → Models). |
 | OpenRouter | `openrouter` | Disabled by default. Requires `OPENROUTER_API_KEY` per workspace. Any OpenRouter model can be added in Configuration → Models: its `name` is the OpenRouter model id (for example `anthropic/claude-sonnet-4.5`), sent as is. See [OpenRouter and Jev Router](#openrouter-and-jev-router). |
 

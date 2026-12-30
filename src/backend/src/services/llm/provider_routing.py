@@ -135,12 +135,10 @@ async def _anthropic(req: RouteRequest) -> ProviderRoute:
 
 
 async def _ollama(req: RouteRequest) -> ProviderRoute:
-    api_base = require_api_base("ollama", req.params, req.model)
-    # Normalize model name: replace hyphen with colon for Ollama models
-    normalized_model_name = req.model
-    if "-" in normalized_model_name:
-        normalized_model_name = normalized_model_name.replace("-", ":")
-    return ProviderRoute(f"ollama/{normalized_model_name}", None, api_base)
+    # Ollama speaks the OpenAI protocol under /v1. It knows a model by its exact
+    # name, so that goes out as configured: no prefix, no rewriting.
+    server = require_api_base("ollama", req.params, req.model)
+    return ProviderRoute(req.model, None, f"{server.removesuffix('/v1')}/v1")
 
 
 async def _vllm(req: RouteRequest) -> ProviderRoute:
