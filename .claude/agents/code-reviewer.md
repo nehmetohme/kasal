@@ -47,7 +47,10 @@ You are a specialized code review expert for the Kasal project. Your primary res
 ## Project-Specific Rules
 
 From CLAUDE.md:
-- Test files must be in `/tmp` folder only
+- Contract, test, code, in that order ("How we build"): a change in behaviour has
+  tests in the project that fail without it, and every new endpoint returns a named schema
+- No test was weakened, skipped or deleted to make the change pass
+- Only throwaway scripts belong in `/tmp`
 - Never restart services (they auto-reload)
 - Follow clean architecture pattern
 - Maintain async-first approach

@@ -27,6 +27,83 @@ you are editing wins on specifics:
   `src/backend/CLAUDE.md` has the memory package map. To check this list:
   `git ls-files | grep 'CLAUDE.md$'`.
 
+## How we build: contract, test, code
+
+**Every change in behaviour goes in this order: agree the contract, write tests
+from it that fail, then write the code that makes them pass.** It applies to
+features and to bug fixes, in the backend, the frontend and `packaging/`.
+
+### 1. Contract
+
+Write down what the caller sees before anything that implements it:
+
+| You change | The contract is | It lives in |
+|---|---|---|
+| An API endpoint | Request and response schemas, `response_model`, status codes, who may call it | `src/backend/src/schemas/`, the route in `src/backend/src/api/` |
+| What the UI reads from it | The TypeScript type, field for field the same as the schema | `src/frontend/src/types/`, `src/frontend/src/api/` |
+| A service or repository | Typed public methods and the exceptions they raise; a `Protocol` when there is more than one implementation | The service's package |
+| An agent tool | Its arguments schema and what it returns, errors included | `src/backend/src/services/tools/` |
+| Stored data | The model, its migration and its self-heal step | `models/`, `migrations/`, `db/self_heal/` |
+| A component or store | Its props or its state interface | Next to it |
+| The pip package | The names in `__all__`, the commands and options, the settings file | `packaging/kasal/` |
+
+- **For a new feature, or a change that breaks an existing contract, show the user
+  the contract and the list of test cases in plain words, and wait for their OK.**
+  For a bug fix the contract usually exists already: go to step 2.
+- **Name every shape.** A new endpoint returns a schema, not `Dict[str, Any]`.
+- **A contract tells the truth.** What cannot be done is an error, never
+  `success: true`. A setting or field that is accepted has an effect; if nothing
+  reads it yet, leave it out.
+- **Say what happens at the edges**: who is refused, what another teamspace sees
+  (nothing), and what happens to input that is too long (never cut it silently).
+- **Adding an optional field is safe. Removing, renaming or retyping one breaks
+  callers**: change the schema, the TypeScript type, the pip package and
+  `src/docs/` together. Nothing compares the TypeScript types with the schemas
+  automatically, so check them against each other by hand.
+
+### 2. Test
+
+- Write the tests from the contract, in the repository (see "Where tests go"): what
+  works, each error, each role that is refused, another teamspace, the limits. For
+  a bug, the first test reproduces it.
+- **Run them and watch them fail for the right reason**: the behaviour is missing.
+  A typo or a broken fixture is not a red test. A test that passes straight away
+  shows nothing; find out why before going on.
+- Test through the contract, not the internals. Replace only what is outside
+  Kasal or slow (model calls, HTTP, the clock), never the code under test.
+
+### 3. Code
+
+- Write the least code that makes the tests pass. Then clean up with the tests green.
+- **Never weaken, skip or delete a test to get to green.** If the test or the
+  contract turns out to be wrong, say so, and correct the contract first.
+- Work in small rounds, one behaviour at a time, rather than all tests and then all code.
+- Contract, tests and code go in the same pull request, and every commit passes
+  the tests: commit a failing test together with the code that fixes it.
+
+### Before you say it is done
+
+From `src/backend`, for a change on either side:
+
+```bash
+uv run python check_tests_first.py --base <branch the change goes into>
+```
+
+It runs your changed tests against the old code and fails when none of them fails
+there; CI runs it on every pull request. Then run the full checks of the side you
+changed. Tell the user what the failing run said, not only that the tests pass now.
+
+**What needs no new test:** documents, formatting, and code that only moves. The
+existing tests must pass before and after, unedited apart from import paths. Say it
+in the commit message, which excuses the files of that commit only:
+
+```
+Tests-First: not needed - <reason>
+```
+
+To try something out first, do it in a temporary folder, throw it away, and start
+again from the contract.
+
 ## Important Project Rules
 
 ### Dependencies
@@ -42,11 +119,12 @@ you are editing wins on specifics:
 - The frontend build copies `src/docs/` to `src/frontend/.generated/public/docs/` for display, leaving out internal pages (`archive/`, `reviews/`, the files listed in `src/scripts/build-tasks.cjs`, and any page whose opening carries a `**Status: internal` banner)
 - Follow existing documentation patterns and naming conventions
 
-### Test Files Location
-- **ALWAYS create test scripts and temporary files in `/tmp` folder**
-- Do not create test files in the project directory
-- Use paths like `/tmp/test_script.py` for testing
-- This keeps the project directory clean
+### Where tests go
+- **Tests are part of the project.** Backend and pip package:
+  `src/backend/tests/unit/` (mirror the source path; `packaging/` for the pip
+  package) or `src/backend/tests/integration/`. Frontend: `*.test.ts(x)` next to the
+  file it covers
+- Only throwaway scripts and temporary files go in `/tmp`, never in the project
 
 ### Service Management
 - **DO NOT restart backend or frontend services** - They are managed externally
@@ -196,6 +274,7 @@ src/
 3. **Tests**: See respective CLAUDE.md files for testing commands
 
 ### Key Principles
+- **Contract, test, code**: In that order, every time (see "How we build")
 - **Clean Architecture**: Separation of concerns across layers
 - **Async-First**: All I/O operations must be async
 - **Type Safety**: Strong typing in both backend (mypy) and frontend (TypeScript)

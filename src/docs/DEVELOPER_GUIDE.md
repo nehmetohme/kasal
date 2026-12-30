@@ -339,6 +339,12 @@ This ties front end and back end with shared contracts. It helps new developers 
 
 ## Test and lint your change
 
+Write the contract first, then tests that fail, then the code; the steps are in `CONTRIBUTING.md` at the root of the repository. From `src/backend`, this runs your changed tests on the old code and fails when none of them fails there:
+
+```bash
+uv run python check_tests_first.py --base <branch the change goes into>
+```
+
 Run the backend checks from `src/backend`:
 
 ```bash

@@ -22,6 +22,39 @@ concurrency:
 # workflow_dispatch trial on the new image passes.
 
 jobs:
+  # Contract, test, code (CLAUDE.md, "How we build"): the tests a pull request
+  # changes are run on the OLD code, where at least one has to fail. A test
+  # that passes there too would not notice if the change did nothing. That they
+  # pass on the new code is for the test jobs below.
+  tests-first:
+    name: New tests fail without the change
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the old code and every commit message of the branch
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884 # v10.3.0
+        with:
+          python-version: '3.11'
+          enable-cache: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+      - run: uv sync --frozen
+        working-directory: src/backend
+      - run: npm ci
+        working-directory: src/frontend
+      - name: Run the changed tests on the old code
+        working-directory: src/backend
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: uv run python check_tests_first.py --base "origin/$BASE_REF"
+
   # The test gate and the coverage gate are two jobs, so the one that answers
   # "do the tests pass" finishes well inside its timeout. Before the split one
   # job ran `-n 2 --cov` in 40 min: main's CI took 13-25 min at `-n 2` WITHOUT

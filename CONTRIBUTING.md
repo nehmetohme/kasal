@@ -87,6 +87,20 @@ Backend typing debt and dependency exposure are documented in [Validation and se
 
 ### 2. Development Process
 
+**Contract, test, code (required).** Every change in behaviour goes in this order:
+
+1. **Contract:** write what the caller sees first: the request and response schemas and the route, the TypeScript type, the method signature or the component's props. For a new feature, or a change that breaks an existing contract, agree on it in the issue or a draft pull request before you go on.
+2. **Test:** write tests from the contract and watch them fail because the behaviour is missing. For a bug, the first test reproduces it.
+3. **Code:** write the least code that makes them pass, then clean up with the tests green.
+
+Check it from `src/backend` before you open a pull request; CI runs the same check:
+
+```bash
+uv run python check_tests_first.py --base <branch the change goes into>
+```
+
+It runs your changed tests on the old code and fails when none of them fails there. A change that needs no new test (formatting, code that only moves) says so in the commit message, which excuses the files of that commit: `Tests-First: not needed - <reason>`. The full rules are in [CLAUDE.md](CLAUDE.md#how-we-build-contract-test-code).
+
 **Backend Development:**
 ```bash
 # Start development server (run.sh runs `uv sync --frozen` for you)
@@ -131,7 +145,7 @@ uv run pytest -q tests/unit/architecture  # Architecture rules and ratchets
 
 **Testing Requirements:**
 - **80%+ test coverage** mandatory
-- Write tests alongside implementation
+- Contract first, then failing tests, then the implementation (see [Development Process](#2-development-process))
 - Unit tests for individual components
 - Integration tests for workflows
 - Mock external dependencies (LLMs, databases)

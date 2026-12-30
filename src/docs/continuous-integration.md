@@ -19,7 +19,7 @@ The workflows are:
 
 | Workflow | File | Jobs | Schedule |
 |---|---|---|---|
-| Code Quality | `quality.yml` | `backend-tests`, `backend-coverage`, `backend-lint`, `pip-package`, `migrations`, `frontend`, `frontend-coverage` | None |
+| Code Quality | `quality.yml` | `tests-first`, `backend-tests`, `backend-coverage`, `backend-lint`, `pip-package`, `migrations`, `frontend`, `frontend-coverage` | None |
 | CodeQL | `codeql.yml` | `analyze` (Python, JavaScript/TypeScript) | Mondays 05:30 UTC |
 | Secret Scan | `secret-scan.yml` | `gitleaks` | Mondays 05:00 UTC |
 | Dependency Audit | `dependency-audit.yml` | `lockfile-hygiene`, `python-cve`, `npm-cve` | Mondays 06:00 UTC |
@@ -28,12 +28,13 @@ Dependabot (`.github/dependabot.yml`) is configuration, not a workflow; see [Dep
 
 ## Code quality
 
-`quality.yml` runs seven independent jobs, so a failing test does not hide lint feedback.
+`quality.yml` runs eight independent jobs, so a failing test does not hide lint feedback.
 
 The jobs are:
 
 | Job | What it runs | Gates |
 |---|---|---|
+| `tests-first` | Pull requests only: `check_tests_first.py --base <target branch>`. It puts the pull request's changed tests on the old code and runs them there. For each side (backend, frontend) whose code changed, at least one has to fail, which shows that the tests notice the change. A commit with `Tests-First: not needed - <reason>` in its message excuses the files it changed. That the tests pass on the new code is for the jobs below | Yes |
 | `backend-tests` | `uv sync --frozen`, then `run_tests.py --parallel 4 --skip-lint` on Python 3.11, without coverage (40-minute timeout). A second step sets `KASAL_SDK_LOCAL_APP_TEST=1` and runs `tests/unit/packaging/test_sdk_local_app.py`, which boots the real backend in-process through the pip package; it runs even when the first step failed | Yes |
 | `backend-coverage` | The same suite under branch coverage: `run_tests.py --parallel 4 --skip-lint --coverage` (75-minute timeout). Uploads `src/backend/tests/.artifacts/coverage.xml` | Yes: fails below `fail_under = 80` in `[tool.coverage.report]` in `src/backend/pyproject.toml` (85% measured on 2026-09-27) |
 | `backend-lint` | Step 1, `run_tests.py --lint-only`: `black --check`, `isort --check-only`, `ruff check`, `check_types.py` (mypy, no new errors against `mypy-baseline.json`), strict `mypy` on `packaging/kasal` with no baseline, and `lint-imports` (the architecture contracts). `black`, `isort` and `ruff` run a second time on the pip package in `packaging/`, each as its own call with the backend's `pyproject.toml` named explicitly. The type stubs mypy needs, such as `types-psutil`, are in the `dev` dependency group, so `uv sync --frozen` installs them. Step 2, `pytest tests/unit/architecture`: the architecture tests and the shrink-only [ratchets](#ratchets) (file and function size, ruff rule counts, env reads, HTTP exception text). The size ratchet also covers `src/frontend/src`, so a frontend-only change can fail this backend check | Yes |
@@ -77,6 +78,7 @@ Run the backend checks from `src/backend`:
 
 ```bash
 uv sync --frozen
+uv run python check_tests_first.py --base <branch> # what tests-first runs, frontend included (needs npm ci there)
 uv run python run_tests.py --lint-only   # what backend-lint runs
 uv run pytest -q tests/unit/architecture # architecture tests and ratchets (also in backend-lint)
 uv run python run_tests.py --skip-lint   # tests only, parallel by default

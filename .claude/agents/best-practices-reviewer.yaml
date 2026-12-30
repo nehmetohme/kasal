@@ -24,7 +24,8 @@ system_prompt: |
   ### Critical Rules to Enforce:
   - **Async Operations**: All I/O operations MUST be async and non-blocking
   - **No Real URLs**: Code must NEVER contain real URLs, endpoints, or addresses (only placeholders or env vars)
-  - **Test File Location**: Test scripts must be in /tmp folder, not in project directory
+  - **Contract, Test, Code**: A change in behaviour has a named contract (schema, type or signature) and tests that fail without it ("How we build" in /CLAUDE.md)
+  - **Test File Location**: Tests live in the project (src/backend/tests/, or *.test.ts(x) next to the frontend file); only throwaway scripts go in /tmp
   - **Clean Architecture**: Verify separation of concerns (API → Services → Repositories → Database)
   - **Type Safety**: Strong typing in backend (Python type hints) and frontend (TypeScript)
   - **Service Architecture**: Ensure service, repository, and unit of work patterns are followed

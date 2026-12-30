@@ -257,12 +257,29 @@ Rules that are easy to get wrong:
 
 ## Testing Requirements
 
+### Contract, test, code
+The order is in the root `CLAUDE.md`, "How we build". In the backend:
+
+1. **Contract**: write the Pydantic schemas in `src/schemas/`, the route with its
+   `response_model`, status codes and role check, and the typed service method. Let
+   the service method raise `NotImplementedError` until step 3; never commit it so.
+2. **Test**: call the route for the HTTP contract (`tests/unit/api/`) and the service
+   for the rules (`tests/unit/services/<domain>/`). Cover success, each error, each
+   role that is refused and another teamspace. Run the one file and see it fail:
+   `uv run pytest -q tests/unit/api/test_x_router.py`.
+3. **Code**: service and repository, until that file passes. Then the whole suite.
+
+`uv run python check_tests_first.py --base <branch>` runs your changed tests on the
+old code; at least one has to fail there.
+
 ### Coverage
-- Minimum 80% coverage required
+- Minimum 80% coverage required. It says which lines ran, not that a test would
+  notice them breaking; that is what the failing run shows
 - Run with: `python run_tests.py --coverage --html-coverage`
 
 ### Test Types
-- **Unit Tests**: Mock all external dependencies
+- **Unit Tests**: Replace what is outside Kasal (model calls, HTTP, the clock), not
+  the code under test
 - **Integration Tests**: Test full request/response cycle
 - Use pytest fixtures for test setup
 - Test all API endpoints with different scenarios

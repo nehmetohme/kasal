@@ -73,6 +73,22 @@ array in `src/features/help/documentation/Documentation.tsx`.
 
 ## Testing Strategy (Vitest)
 
+### Contract, test, code
+The order is in the root `CLAUDE.md`, "How we build". In the frontend:
+
+1. **Contract**: the TypeScript type of what the API returns, field for field the
+   backend schema (`src/backend/src/schemas/`), and the props or store interface.
+   Nothing compares the two automatically, so read the schema; do not guess.
+2. **Test**: write `*.test.ts(x)` next to the file. Test what the user sees and does,
+   including the loading, empty and error states. Build API answers as objects of the
+   contract's type, without `as any`, so a changed contract breaks the test. Run the
+   one file and see it fail.
+3. **Code**: until that file passes. Then `npm run test:run`, `npm run lint` and
+   `npm run tsc`.
+
+From `src/backend`, `uv run python check_tests_first.py --base <branch>` runs your
+changed tests on the old code; at least one has to fail there.
+
 ### Test Types
 - **Component Tests**: React Testing Library
 - **Hook Tests**: Custom hooks testing

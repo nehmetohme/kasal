@@ -12,6 +12,16 @@ no direct database access**. The only allowed chain is:
 Router → Service → Repository → DB
 ```
 
+## The route is a contract: write it first
+
+Before the service exists, write the request and response schemas in `src/schemas/`
+and the route with its `response_model`, status codes and role check. Write the tests
+against that, see them fail, then implement (root `CLAUDE.md`, "How we build").
+
+- **Name the response shape.** Some older routes return `Dict[str, Any]`, which
+  promises nothing to the frontend. Do not add another; give a route you change a schema.
+- **Never answer success for work that was not done**, or not completely.
+
 ## Conventions (match the existing files, e.g. `agents_router.py`)
 
 - One router per resource, file named `<resource>_router.py`, exposing a module
