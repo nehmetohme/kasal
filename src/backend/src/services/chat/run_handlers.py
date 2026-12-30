@@ -64,6 +64,8 @@ class RunIdentity:
     agent_id: str
     role_lower: str
     agent_llm: object = None
+    #: What ``core.execution_scope`` binds for the kickoff; "" never matches.
+    execution_id: str = ""
 
 
 def _tool_result(event: object, tool_name: str, content: str) -> Dict[str, object]:

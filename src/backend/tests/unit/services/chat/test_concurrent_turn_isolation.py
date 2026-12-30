@@ -14,6 +14,7 @@ parallel pool, which copies the context itself).
 
 import asyncio
 import contextvars
+import functools
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
@@ -21,6 +22,8 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+from src.services.chat.run_handlers import BusBindings, ChatRunHandlers, RunIdentity
+from src.services.chat.service import LightAgentService
 from src.services.chat.turn_kickoff import kickoff_chat_turn
 from src.services.execution.harnesses import binding_for, reset_for_tests
 from src.services.execution.kernel import tool_approval
@@ -165,10 +168,40 @@ def _agent_for(style, tool, query):
     return _Agent(call, tool, query)
 
 
-async def _turn(execution_id, group_id, agent, started, finished):
+def _recorder(execution_id, agent):
+    """The turn's own trace handlers, and the rows they would store."""
+    rows: list = []
+    turn = SimpleNamespace(log=lambda _msg: None, slide_edit=False)
+    tracer = SimpleNamespace(
+        base=lambda event_type, output, *_rest: (event_type, output),
+        schedule=rows.append,
+        main_loop=None,
+    )
+    run = RunIdentity(
+        agent=agent,
+        agent_id=str(getattr(agent, "id", "") or ""),
+        role_lower="analyst",
+        execution_id=execution_id,
+    )
+    handlers = ChatRunHandlers(
+        turn=turn,
+        tracer=tracer,
+        run=run,
+        matches_run=functools.partial(LightAgentService._event_matches_run, run=run),
+    )
+    unused = SimpleNamespace(on_memory_query=None, on_memory_retrieval=None)
+    bindings = BusBindings(handlers, unused, lambda *_: None)
+    return bindings, rows
+
+
+async def _turn(execution_id, group_id, agent, started, finished, recorded=None):
     """One chat turn: install the hook as chat does, kick off, then tear down."""
     ctx = SimpleNamespace(primary_group_id=group_id, group_ids=[group_id])
     uninstall = tool_approval.install_tool_approval_hook(execution_id, ctx)
+    bindings, rows = _recorder(execution_id, agent)
+    bindings.register(None)
+    if recorded is not None:
+        recorded[execution_id] = rows
     try:
         # Both turns' hooks are installed before either calls a tool, and stay
         # installed until both have finished: the two turns are in flight.
@@ -198,10 +231,11 @@ async def _turn(execution_id, group_id, agent, started, finished):
         await asyncio.wait_for(finished.wait(), timeout=10)
         return result.raw
     finally:
+        bindings.unregister()
         uninstall()
 
 
-async def _two_turns(style):
+async def _two_turns(style, recorded=None):
     gated_tool, gated_threads = _sql_tool()
     plain_tool, plain_threads = _sql_tool()
     _gated(gated_tool)
@@ -213,6 +247,7 @@ async def _two_turns(style):
             _agent_for(style, gated_tool, "select a"),
             started,
             finished,
+            recorded,
         ),
         _turn(
             "exec-b",
@@ -220,6 +255,7 @@ async def _two_turns(style):
             _agent_for(style, plain_tool, "select b"),
             started,
             finished,
+            recorded,
         ),
     )
     return out_a, out_b, gated_threads, plain_threads
@@ -253,6 +289,19 @@ async def test_neither_turn_writes_the_other_turns_status(hitl, style):
     # A's gate wrote A's status (waiting, then running again) and nothing else.
     assert hitl.status_writes == ["exec-a", "exec-a"]
     assert "exec-b" not in hitl.status_writes
+
+
+@pytest.mark.parametrize("style", STYLES)
+async def test_each_turn_records_only_its_own_steps(hitl, style):
+    """Both agents have the same role, as every chat's agent does."""
+    recorded: dict = {}
+    await _two_turns(style, recorded)
+
+    for run, own, other in (("exec-a", "a", "b"), ("exec-b", "b", "a")):
+        rows = [output for kind, output in recorded[run] if kind == "runsql_run"]
+        assert not [r for r in rows if f"select {other}" in str(r)], run
+        if not style.startswith("crewai"):  # these stand-ins name no agent
+            assert [r["content"] for r in rows] == [f"rows for select {own}"]
 
 
 @pytest.mark.parametrize(

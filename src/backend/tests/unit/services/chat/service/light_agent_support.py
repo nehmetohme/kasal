@@ -165,6 +165,7 @@ def matches_this_run(
     agent_id="aid-1",
     role_lower="assistant",
     agent_llm=None,
+    execution_id="exec-1",
 ):
     return LightAgentService._event_matches_run(
         event,
@@ -174,6 +175,7 @@ def matches_this_run(
             agent_id=agent_id,
             role_lower=role_lower,
             agent_llm=agent_llm,
+            execution_id=execution_id,
         ),
     )
 

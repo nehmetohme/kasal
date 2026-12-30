@@ -23,6 +23,7 @@ import functools
 import logging
 from typing import Any, Callable, Dict, Optional, Tuple
 
+from src.core.execution_scope import bound_execution_id
 from src.core.logger import LoggerManager
 from src.models.execution_status import ExecutionStatus
 from src.services.chat.memory_trace_handlers import MemoryTraceHandlers
@@ -287,6 +288,7 @@ class LightAgentService:
             agent_id=str(getattr(agent, "id", "") or ""),
             role_lower=str(turn.role or "").strip().lower(),
             agent_llm=_agent_llm,
+            execution_id=turn.execution_id,
         )
         handlers = ChatRunHandlers(
             turn=turn,
@@ -422,10 +424,15 @@ class LightAgentService:
         fa = getattr(event, "from_agent", None)
         if fa is not None and agent_id and str(getattr(fa, "id", "")) == agent_id:
             return True
+        # A role names nobody: every chat's agent is "Assistant", so on its own it
+        # matched each chat in flight and wrote one user's steps into another's
+        # trace. It counts only for work done inside this run's own kickoff.
+        if not run.execution_id or bound_execution_id() != run.execution_id:
+            return False
         erole = getattr(event, "agent_role", None)
-        if erole and run.role_lower and str(erole).strip().lower() == run.role_lower:
-            return True
-        return False
+        return bool(
+            erole and run.role_lower and str(erole).strip().lower() == run.role_lower
+        )
 
     @staticmethod
     def _resolve_group_id(config: Any, group_context: Optional[GroupContext]) -> str:

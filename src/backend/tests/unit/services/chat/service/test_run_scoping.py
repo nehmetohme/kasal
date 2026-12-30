@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from src.core.execution_scope import execution_scope
 from src.services.chat.run_handlers import RunIdentity
 from src.services.chat.service import LightAgentService
 
@@ -120,10 +121,24 @@ def test_match_by_agent_id():
     )
 
 
-def test_match_by_agent_identity_and_role():
+def test_match_by_agent_identity():
     agent = SimpleNamespace(id="aid-1", role="Assistant")
     assert matches_this_run(bus_event(agent=agent), source=None, agent=agent) is True
-    assert matches_this_run(bus_event(agent_role="Assistant"), source=None) is True
+
+
+def test_a_role_matches_only_inside_this_runs_own_work():
+    """Every chat's agent is called "Assistant", so the role alone names nobody:
+    two chats in flight wrote their questions and answers into each other."""
+    event = bus_event(agent_role="Assistant")
+    with execution_scope("exec-1"):
+        assert matches_this_run(event, source=None) is True
+    with execution_scope("exec-2"):
+        assert matches_this_run(event, source=None) is False
+
+
+def test_a_role_without_a_known_run_is_nobodys():
+    """Leaving a step out is safe; showing it in someone else's chat is not."""
+    assert matches_this_run(bus_event(agent_role="Assistant"), source=None) is False
 
 
 def test_no_match_when_nothing_identifies_the_run():
