@@ -9,7 +9,6 @@ This module contains:
 - The record shaping lives in ``evaluation_records`` (pure helpers)
 """
 
-import contextlib
 import os
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple, cast
 
@@ -19,6 +18,12 @@ from src.services.mlflow.evaluation_records import (
     has_request_json,
     records_from_frame,
     trace_row_record,
+)
+from src.services.mlflow.evaluation_run import (
+    continued_evaluation_run,
+    create_experiment,
+    new_evaluation_run,
+    stored_rows,
 )
 
 if TYPE_CHECKING:
@@ -113,7 +118,7 @@ class MLflowEvaluationRunner:
             mlflow.set_tracking_uri("databricks")
             eval_exp_name = self._experiment()
 
-            mlflow.set_experiment(eval_exp_name)
+            create_experiment(eval_exp_name, self._group_id)
 
             # Discover related traces and build evaluation dataset
             related_trace_ids, records = self._discover_traces_and_build_dataset(
@@ -136,8 +141,7 @@ class MLflowEvaluationRunner:
             )
 
             # Create evaluation run
-            mlflow.set_experiment(eval_exp_name)
-            with mlflow.start_run(run_name=f"evaluation-{self.job_id}") as run:
+            with new_evaluation_run(self.job_id, eval_exp_name, self._group_id) as run:
                 run_id = run.info.run_id
                 logger.info(
                     f"[MLflowEvaluationRunner] Started evaluation run: "
@@ -374,6 +378,11 @@ class MLflowEvaluationRunner:
         except Exception as exc:
             logger.debug("Could not log prediction artifact: %s", exc)
 
+    @property
+    def _group_id(self) -> Optional[str]:
+        """The teamspace whose run is evaluated."""
+        return getattr(self.exec_obj, "group_id", None)
+
     def _experiment(self) -> str:
         """The configured experiment, else the per-teamspace fallback.
 
@@ -382,9 +391,7 @@ class MLflowEvaluationRunner:
         """
         from src.utils.databricks_app import fallback_trace_experiment
 
-        name = self.experiment_name or fallback_trace_experiment(
-            getattr(self.exec_obj, "group_id", None)
-        )
+        name = self.experiment_name or fallback_trace_experiment(self._group_id)
         if not name:
             raise ValueError(
                 "No MLflow experiment is configured for this teamspace: set one "
@@ -509,10 +516,9 @@ class MLflowEvaluationRunner:
                     has_context=has_ctx_col,
                 )
 
-                self._attach_to_run(run_id)
-
-                with mlflow.start_run(run_id=run_id):
-                    eval_result = self._run_genai_evaluate(eval_data, scorers)
+                with continued_evaluation_run(run_id, self._group_id):
+                    rows = stored_rows(eval_data, run_id)
+                    eval_result = self._run_genai_evaluate(rows, scorers)
                     self._log_evaluation_results(eval_result, scorers)
 
             except Exception as e:
@@ -614,14 +620,18 @@ class MLflowEvaluationRunner:
                 )
         return trace_objects
 
-    @staticmethod
-    def _enriched_records(trace_objects: Sequence[object]) -> List[Dict[str, object]]:
+    def _enriched_records(
+        self, trace_objects: Sequence[object]
+    ) -> List[Dict[str, object]]:
         """Records read from the traces' request/response JSON. Empty when any
-        trace's JSON is not an object: the enrichment is dropped as a whole."""
+        trace's JSON is not an object: the enrichment is dropped as a whole.
+
+        A crew's trace holds its input values but not what it was asked, so a
+        record without a question gets the run's own."""
         records: List[Dict[str, object]] = []
         try:
             for t in trace_objects:
-                rec = enriched_record(t)
+                rec = enriched_record(t, question=self.inputs_text or "")
                 if rec is not None:
                     records.append(rec)
         except AttributeError as exc:
@@ -698,36 +708,6 @@ class MLflowEvaluationRunner:
             logger.error("[MLflowEvaluationRunner] mlflow.genai.evaluate failed: %s", e)
             raise
         return eval_result
-
-    @staticmethod
-    def _attach_to_run(run_id: str) -> None:
-        """Make ``run_id`` the active run, in its own experiment."""
-        import mlflow
-
-        # Ensure we attach to the same run/environment safely
-        try:
-            from mlflow.tracking import MlflowClient
-
-            client = MlflowClient()
-            _run = client.get_run(run_id)
-            _exp = client.get_experiment(_run.info.experiment_id)
-            if _exp and getattr(_exp, "name", None):
-                try:
-                    mlflow.set_experiment(_exp.name)
-                except Exception as exc:
-                    logger.debug("Could not set MLflow experiment: %s", exc)
-        except Exception as exc:
-            logger.debug("Could not look up source run experiment: %s", exc)
-
-        try:
-            ar = mlflow.active_run()
-            if ar and cast(Any, getattr(ar, "info", object())).run_id != run_id:
-                mlflow.end_run()
-        except Exception as exc:
-            logger.debug("Could not end stale active run: %s", exc)
-
-        with contextlib.suppress(Exception):
-            os.environ["MLFLOW_RUN_ID"] = run_id
 
     def _log_evaluation_results(self, eval_result: object, scorers: list) -> None:
         """Log the scorer parameters, the result table and the judge means."""

@@ -97,6 +97,19 @@ def owns_process_binding(group_context: object) -> bool:
     return ours and not _setup_lock.locked()
 
 
+def release_process_binding(group_id: Optional[str]) -> None:
+    """Say, BEFORE pointing MLflow at ``group_id``'s experiment, that it no
+    longer points at another group's.
+
+    That group's next trace then runs the setup again instead of landing in this
+    experiment. Not needed on Databricks Apps, where each trace carries its own
+    destination.
+    """
+    global _bound_group_key
+    if not is_databricks_app() and _bound_group_key != (group_id or "_default_"):
+        _bound_group_key = None
+
+
 def set_mlflow_tracing(enabled: bool) -> None:
     """Hard-toggle MLflow tracing to match the setup outcome.
 

@@ -62,6 +62,38 @@ def test_input_text_prefers_a_question_like_field_then_json():
     assert len(evaluation_input_text({"x": "y" * 5000})) == 4000
 
 
+def _crew_run(**inputs):
+    return {
+        "agents_yaml": {"writer": {"role": "Writer"}},
+        "tasks_yaml": {
+            "research": {"description": "Research {my-topic}."},
+            "write": {"description": "Write about {my-topic} for {reader}."},
+        },
+        "inputs": {**inputs, "run_name": "Research"},
+        "model": "some-model",
+    }
+
+
+def test_a_crew_was_asked_what_its_tasks_say_with_the_values_filled_in():
+    run = _crew_run(**{"my-topic": "tides", "reader": "children"})
+    assert evaluation_input_text(run) == (
+        "Research tides.\n\nWrite about tides for children."
+    )
+
+
+def test_a_secret_input_is_not_shown_to_the_judge():
+    run = _crew_run(reader="children")
+    run["tasks_yaml"] = {"t": {"description": "Log in with {api_key}."}}
+    run["inputs"]["api_key"] = "s3cret-value"
+    text = evaluation_input_text(run)
+    assert text.startswith("Log in with ") and "s3cret-value" not in text
+
+
+@pytest.mark.parametrize("tasks", [{}, None, "text", {"t": {"name": "no text"}}, ["t"]])
+def test_a_run_without_task_text_still_falls_back_to_its_json(tasks):
+    assert evaluation_input_text({"tasks_yaml": tasks}).startswith('{"tasks_yaml"')
+
+
 def test_prediction_text_reads_an_answer_field_or_the_result_itself():
     assert evaluation_prediction_text({"output": "", "result": "r"}) == "r"
     assert evaluation_prediction_text({"n": 1}) == '{"n": 1}'

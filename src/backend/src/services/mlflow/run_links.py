@@ -11,7 +11,9 @@ import json
 from typing import Dict, Optional, Tuple
 from urllib.parse import urlencode
 
+from src.services.execution.runtime.executor import interpolate_text
 from src.utils.auth_context import AuthContext
+from src.utils.sensitive_data_utils import is_sensitive_key, mask_sensitive_strings
 
 #: Input keys tried in order for a single text the relevance judges can read.
 _INPUT_KEYS = ("question", "query", "prompt", "input", "task")
@@ -79,14 +81,46 @@ def _json_text(value: object) -> str:
     return json.dumps(value, ensure_ascii=False)[:_MAX_TEXT]
 
 
+def filled_for_judge(text: Optional[str], inputs: Dict[str, object]) -> str:
+    """``text`` with the run's values filled in, for the judge that scores it.
+
+    The judge's prompt is kept in MLflow, so a secret is masked.
+    """
+    shown = {
+        name: mask_sensitive_strings(value, is_sensitive_key(name))
+        for name, value in inputs.items()
+    }
+    filled: str = interpolate_text(text or "", shown)
+    return filled
+
+
+def _tasks_text(run: Dict[str, object]) -> str:
+    """What a run's tasks ask for, one paragraph each; "" when it has none."""
+    tasks, inputs = run.get("tasks_yaml"), run.get("inputs")
+    if not isinstance(tasks, dict):
+        return ""
+    values = inputs if isinstance(inputs, dict) else {}
+    asked = [
+        task.get("description") for task in tasks.values() if isinstance(task, dict)
+    ]
+    return "\n\n".join(
+        filled_for_judge(text, values).strip()
+        for text in asked
+        if isinstance(text, str) and text.strip()
+    )
+
+
 def evaluation_input_text(inputs: object) -> str:
     """The run's input as one text: the first non-empty question-like field,
-    else the inputs as JSON, else as ``str``."""
+    else what its tasks ask for, else the inputs as JSON, else as ``str``."""
     if isinstance(inputs, dict):
         for key in _INPUT_KEYS:
             value = inputs.get(key)
             if isinstance(value, str) and value.strip():
                 return value.strip()
+        asked = _tasks_text(inputs)
+        if asked:
+            return asked
     try:
         return _json_text(inputs)
     except (TypeError, ValueError, RecursionError):
