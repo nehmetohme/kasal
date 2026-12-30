@@ -1,9 +1,7 @@
 """File- and function-size ratchets (root CLAUDE.md, "File Size Limits").
 
-Files — ``.py`` under ``src/backend/src`` and ``src/backend/tests``,
-``.ts``/``.tsx`` under ``src/frontend/src`` (frontend tests included; same limits
-for source and tests). The backend test tree joined on 2026-09-27 with its
-offenders baselined as they stood (123 over the target, 35 over the ceiling):
+Files — all code of the repository, tests included, as ``check_file_sizes.py``
+lists it. The pre-push hook runs that script too:
 
 * a file NOT in the baseline may not exceed the 800-line target;
 * a baselined file at or under the 1500-line ceiling may grow up to 1500;
@@ -29,51 +27,29 @@ import pathlib
 import sys
 from collections.abc import Iterator
 
+BACKEND = pathlib.Path(__file__).resolve().parents[3]
+
 try:
     from . import _ratchet
 except ImportError:  # run as a script for --update
     import _ratchet  # type: ignore[no-redef]
 
-BACKEND = pathlib.Path(__file__).resolve().parents[3]
+    sys.path.insert(0, str(BACKEND))
+
+import check_file_sizes  # noqa: E402
+
 REPO = BACKEND.parents[1]
 FILE_BASELINE = pathlib.Path(__file__).with_name("file_size_baseline.json")
 FUNCTION_BASELINE = pathlib.Path(__file__).with_name("function_size_baseline.json")
 
-FILE_TARGET = 800
+FILE_TARGET = check_file_sizes.LIMIT
 FILE_CEILING = 1500
 FUNCTION_LIMIT = 200
-
-_ROOTS = (
-    (REPO / "src" / "backend" / "src", (".py",)),
-    (REPO / "src" / "backend" / "tests", (".py",)),
-    (REPO / "src" / "frontend" / "src", (".ts", ".tsx")),
-)
-
-
-def _files() -> Iterator[pathlib.Path]:
-    for root, suffixes in _ROOTS:
-        for path in root.rglob("*"):
-            if (
-                path.suffix in suffixes
-                and path.is_file()
-                and "node_modules" not in path.parts
-                and "__pycache__" not in path.parts
-            ):
-                yield path
-
-
-def _lines(path: pathlib.Path) -> int:
-    return path.read_bytes().count(b"\n")
 
 
 def file_sizes() -> dict[str, int]:
     """Every file over the target, as ``{repo-relative path: lines}``."""
-    sizes = {}
-    for path in _files():
-        lines = _lines(path)
-        if lines > FILE_TARGET:
-            sizes[path.relative_to(REPO).as_posix()] = lines
-    return sizes
+    return check_file_sizes.too_long(REPO)
 
 
 def _functions(tree: ast.AST) -> Iterator[tuple[str, int]]:

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Stops a push whose new commits change a code file that is over 800 lines.
+# Switch it on once per clone:  git config core.hooksPath .githooks
+#
+# git gives one line per pushed branch or tag:
+# <local ref> <local commit> <remote ref> <remote commit>
+
+python=$(command -v python3 || command -v python) || {
+  echo "pre-push: python3 is needed to check the file sizes" >&2
+  exit 1
+}
+
+set --
+while read -r _ commit _; do
+  case $commit in
+    *[!0]*) set -- "$@" "$commit" ;; # all zeros: the branch is deleted
+  esac
+done
+[ $# -eq 0 ] && exit 0
+
+exec "$python" "$(git rev-parse --show-toplevel)/src/backend/check_file_sizes.py" --new "$@"

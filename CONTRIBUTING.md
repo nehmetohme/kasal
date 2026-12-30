@@ -17,6 +17,7 @@ Kasal is an AI agent workflow orchestration platform that transforms complex AI 
 # Clone and setup
 git clone <repository-url>
 cd kasal
+git config core.hooksPath .githooks  # stops a push with a code file over 800 lines
 
 # Backend setup (required) — Python deps are managed with uv (no requirements.txt)
 cd src/backend
@@ -288,7 +289,7 @@ There is no end-to-end suite (no Cypress or Playwright script).
 ## Commits and Pull Requests
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `feat(scope): ...`, `fix(scope): ...`, `docs: ...`, `refactor: ...`, `test: ...`, `chore: ...`.
-- Keep files small: target 800 lines, never grow a file that is already over 1500, and keep functions under 200 lines. The size ratchet enforces this in CI.
+- Keep files small: target 800 lines, never grow a file that is already over 1500, and keep functions under 200 lines. The size ratchet enforces this in CI for all code, and the pre-push hook before every push (see [setup](#5-minute-setup)); `python3 src/backend/check_file_sizes.py` lists the files over the limit.
 - CI runs the backend tests, backend lint, the PostgreSQL migration check, the frontend tests, lint and build, CodeQL, a secret scan and a dependency audit. See [continuous integration](src/docs/continuous-integration.md) for what gates a pull request.
 
 ## Contribution Checklist

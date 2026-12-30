@@ -81,6 +81,7 @@ uv sync --frozen
 uv run python check_tests_first.py --base <branch> # what tests-first runs, frontend included (needs npm ci there)
 uv run python run_tests.py --lint-only   # what backend-lint runs
 uv run pytest -q tests/unit/architecture # architecture tests and ratchets (also in backend-lint)
+python3 check_file_sizes.py              # only the code files over 800 lines
 uv run python run_tests.py --skip-lint   # tests only, parallel by default
 uv run python run_tests.py --skip-lint --coverage --html-coverage
 uv run python run_tests.py               # tests, then every lint step
@@ -110,11 +111,13 @@ A ratchet freezes existing debt so it can shrink but never grow. Each one record
 
 | Ratchet | What it counts | Baseline |
 |---|---|---|
-| File size (`test_size_ratchet.py`) | `.py` files under `src/backend/src` and `.ts`/`.tsx` files under `src/frontend/src` over 800 lines. A new file may not pass 800, a baselined one may not pass 1500, and one already over 1500 may not grow | `file_size_baseline.json` |
+| File size (`test_size_ratchet.py`) | Code files over 800 lines anywhere in the repository, tests included (`check_file_sizes.py` has the list of file types). A new file may not pass 800, a baselined one may not pass 1500, and one already over 1500 may not grow | `file_size_baseline.json` |
 | Function size (`test_size_ratchet.py`) | Python functions and methods in `src/backend/src` over 200 lines, keyed `path::Qualified.name`. Renaming or moving a long function counts as a new one | `function_size_baseline.json` |
 | Ruff (`test_ruff_ratchet.py`) | Per-file hits of `BLE001`, `S110`, `TRY400`, `G004` and `B904` in `src/backend/src`, which are not in the ruff gate itself. A deliberate exception takes `# noqa: <code> — <reason>` | `ruff_ratchet_baseline.json` |
 | Environment reads (`test_env_reads_stay_in_config.py`) | `os.getenv`/`os.environ` reads outside `config/settings.py`, `config/logging.py` and `utils/databricks_app.py`, keyed `path::VARIABLE`; retired settings may not be read at all. See the [configuration reference](./CONFIGURATION.md#settings-that-moved-from-environment-variables-to-the-ui) | `env_read_baseline.json` |
 | Exception text in HTTP errors (`test_no_exception_text_in_http_errors.py`) | Routers that put an exception's text into an `HTTPException` detail | `http_exception_text_baseline.json` |
+
+The file size is also checked before a push, by `.githooks/pre-push`. Switch it on once per clone with `git config core.hooksPath .githooks`. It stops a push whose new commits change a code file that is over 800 lines. Files in commits that a remote already has are left to CI, so you can still bring a fork up to date. `git push --no-verify` skips the hook, but not CI.
 
 When a ratchet test says a count went down, lock the gain in from `src/backend`:
 

@@ -152,8 +152,8 @@ over 1500 — exceptional, which is what a ceiling should mean. The previous pai
 
 The point is reviewability, not tidiness: a 2,000-line module cannot be read in
 one sitting, cannot be reviewed properly, and blows out the context of every
-future change to it. Applies to `.py`, `.ts`, and `.tsx` under `src/backend/` and
-`src/frontend/src/`.
+future change to it. Applies to all code in the repository, tests included:
+`.py`, `.ts`, `.tsx`, `.js`, `.jsx`, `.cjs`, `.mjs`, `.sh`, `.css` and `.sql`.
 
 **The ratchet — this is the operative rule:**
 - **Never create a new file over the target.** If what you are writing will land
@@ -168,10 +168,12 @@ future change to it. Applies to `.py`, `.ts`, and `.tsx` under `src/backend/` an
 - **Functions: 200 lines at most.** A Python function or method in
   `src/backend/src` may not pass 200 lines; one already over may only shrink.
   Split it into named steps.
-- **CI enforces this** for `src/backend/src` and `src/frontend/src` (not yet for
-  `src/backend/tests`) with `src/backend/tests/unit/architecture/test_size_ratchet.py`
+- **CI enforces this** with `src/backend/tests/unit/architecture/test_size_ratchet.py`
   (see "Enforcement ratchets" below). When you shrink a baselined file or
   function, that test fails until you lower the baseline with its `--update`.
+- **So does every push**, once `git config core.hooksPath .githooks` was run in the
+  clone: `.githooks/pre-push` stops a push whose new commits change a code file
+  that is over 800 lines. Never push with `--no-verify` to get past it.
 - **Do not mass-refactor files you were not asked to touch.** Splitting modules
   the crew/flow **subprocess** imports is high-risk (see
   `src/backend/src/services/execution/CLAUDE.md`); a drive-by split that passes
@@ -197,23 +199,13 @@ stale the week it is written (an earlier one named 8 files, three of them under
 paths that no longer existed). Ask the tree instead:
 
 ```bash
-# worst offenders, source only
-find src/backend/src src/frontend/src \( -name '*.py' -o -name '*.ts' -o -name '*.tsx' \) \
-  ! -path '*/node_modules/*' ! -name '*.test.*' -exec wc -l {} + \
-  | sort -rn | awk '$1 > 800 && $2 != "total"' | head -40
+python3 src/backend/check_file_sizes.py   # every code file over 800 lines
 ```
-
-The `$2 != "total"` matters: `wc -l` emits a `total` row per batch, and without
-it the count reads one too high — which is exactly how the number above was
-previously wrong.
 
 Keep it at none: when a change would take a file over the target, split it
 along a seam as part of that change.
 
-Counts drift with every commit: treat the files above as "which files", not as
-current sizes, and run the command when the number matters.
-
-Check before you commit: `wc -l <files you touched>`.
+Run it before you commit.
 
 ### Enforcement ratchets
 
