@@ -273,6 +273,8 @@ async def test_a_test_run_is_started_with_the_values():
         )
 
     assert created.await_args.args[0].inputs == {"topic": "tides"}
+    # The run says what it is: the optimization scores it, nobody else should.
+    assert created.await_args.kwargs["trigger_type"] == "optimization"
 
 
 class TestCandidates(CrewOptimizationHarness):

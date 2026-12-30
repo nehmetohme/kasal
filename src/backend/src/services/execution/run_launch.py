@@ -42,6 +42,7 @@ class NewRun:
     sanitized_inputs: Dict[str, object]
     flow_id: Optional[object]
     created_at: datetime
+    trigger_type: Optional[str] = None
 
 
 def launch_logger(execution_type: str) -> logging.Logger:
@@ -406,8 +407,8 @@ async def build_execution_record(
     await _link_saved_crew(
         execution_data, config, run.execution_type, session, group_context
     )
-    if getattr(config, "trigger_type", None):
-        execution_data["trigger_type"] = config.trigger_type
+    if run.trigger_type:
+        execution_data["trigger_type"] = run.trigger_type
     await _link_resumed_from(execution_data, config, session)
     return execution_data
 

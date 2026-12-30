@@ -113,6 +113,16 @@ async def _stored(database, job_id="run-1"):
         return (await session.execute(query)).scalar_one()
 
 
+async def test_the_test_run_of_an_optimization_is_not_evaluated(database, evaluated):
+    """The optimization scores it itself."""
+    await _switch(database)
+    await _run(database, trigger_type="optimization")
+
+    await _finish()
+
+    assert evaluated == []
+
+
 @pytest.mark.parametrize("execution_type", ["agent", "crew", "flow"])
 async def test_a_completed_run_is_evaluated(database, evaluated, execution_type):
     await _switch(database)

@@ -36,6 +36,7 @@ def _sync_run_crew(
     async def _run() -> str:
         from src.schemas.execution import CrewConfig
         from src.services.execution.service import ExecutionService
+        from src.services.mlflow.automatic_evaluation import OPTIMIZATION_TRIGGER
         from src.utils.user_context import UserContext
 
         if group_context:
@@ -54,6 +55,7 @@ def _sync_run_crew(
             ),
             None,
             group_context,
+            trigger_type=OPTIMIZATION_TRIGGER,
         )
         execution_id = created.get("execution_id")
         if not execution_id:

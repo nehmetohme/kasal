@@ -447,6 +447,7 @@ class ExecutionService(RunRecordService):
         config: CrewConfig,
         background_tasks: Optional[Any] = None,  # fastapi.BackgroundTasks
         group_context: Optional[GroupContext] = None,
+        trigger_type: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Create a new execution and start it in the background.
@@ -455,6 +456,8 @@ class ExecutionService(RunRecordService):
             config: Configuration for the execution
             background_tasks: Optional FastAPI background tasks object
             group_context: Group context for multi-tenant execution
+            trigger_type: What in Kasal started the run, recorded on it; a
+                client can only say so through ``config``
 
         Returns:
             Dictionary with execution details
@@ -509,6 +512,7 @@ class ExecutionService(RunRecordService):
                     sanitized_inputs=sanitized_inputs,
                     flow_id=plan.flow_id,
                     created_at=created_at,
+                    trigger_type=trigger_type or config.trigger_type,
                 ),
                 self.session,
                 group_context,

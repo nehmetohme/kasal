@@ -5,7 +5,8 @@ status is stored. The evaluation is the one a user starts by hand, run in the
 background: it never delays the run, and a failure is only a warning.
 
 A run is evaluated when its own teamspace has tracing, evaluation and automatic
-evaluation on in Configuration → MLflow, and it has no evaluation yet.
+evaluation on in Configuration → MLflow, and it has no evaluation yet. The test
+runs of a prompt optimization are left out.
 """
 
 import asyncio
@@ -16,6 +17,10 @@ from src.services.execution.run_records import RunRecordService
 from src.utils.user_context import GroupContext
 
 logger = logging.getLogger(__name__)
+
+#: ``execution_history.trigger_type`` of the runs a prompt optimization starts to
+#: test its prompts. It scores them itself.
+OPTIMIZATION_TRIGGER = "optimization"
 
 #: Runs being evaluated now: the end of a run can be written more than once, and
 #: the evaluation's id is only stored when MLflow has answered.
@@ -56,6 +61,8 @@ async def _evaluate_if_wanted(job_id: str) -> None:
     async with routed_scoped_session() as session:
         run = await RunRecordService(session).get_run_by_job_id(job_id)
         if run is None or not run.group_id or run.mlflow_evaluation_run_id:
+            return
+        if run.trigger_type == OPTIMIZATION_TRIGGER:
             return
         mlflow = MLflowService(session, group_id=run.group_id)
         if not await mlflow.evaluates_automatically():

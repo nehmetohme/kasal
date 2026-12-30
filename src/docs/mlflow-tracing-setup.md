@@ -134,7 +134,8 @@ this up in **Configuration → MLflow**, with tracing on:
 Both are off by default, because each evaluation costs model calls. The second
 one needs the first, and covers crews, flows and every chat answer in that
 teamspace. Failed and stopped runs are not evaluated, nor are runs that already
-have an evaluation, or the ones that create a skill or a presentation.
+have an evaluation, the ones that create a skill or a presentation, and the test
+runs of a prompt optimization, which scores them itself.
 
 An automatic evaluation starts after the run's result is stored, so it never
 delays or changes the run. If it fails, the run stays completed and the backend

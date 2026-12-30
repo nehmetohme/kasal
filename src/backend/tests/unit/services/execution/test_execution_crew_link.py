@@ -42,7 +42,7 @@ async def _crew_of_the_runs_group(crew_id, group_context):
     )
 
 
-async def created_execution_data(config: CrewConfig) -> dict:
+async def created_execution_data(config: CrewConfig, **started) -> dict:
     """Run create_execution and return the row data it tried to persist."""
     service = ExecutionService(session=MagicMock())
     with (
@@ -61,7 +61,7 @@ async def created_execution_data(config: CrewConfig) -> dict:
         names.return_value.generate_execution_name = AsyncMock(
             return_value=MagicMock(name="run")
         )
-        await service.create_execution(config, group_context=RUN_CONTEXT)
+        await service.create_execution(config, group_context=RUN_CONTEXT, **started)
         return create.await_args.args[0]
 
 
@@ -99,6 +99,11 @@ class TestCrewLink:
     @pytest.mark.asyncio
     async def test_a_run_without_a_trigger_type_keeps_the_default(self):
         assert "trigger_type" not in await created_execution_data(crew_config())
+
+    @pytest.mark.asyncio
+    async def test_kasal_itself_can_say_what_started_a_run(self):
+        data = await created_execution_data(crew_config(), trigger_type="optimization")
+        assert data["trigger_type"] == "optimization"
 
     def test_a_client_cannot_claim_another_trigger(self):
         from pydantic import ValidationError
