@@ -34,7 +34,7 @@ import ast
 import operator
 from typing import Any, Callable, Dict, FrozenSet, Optional
 
-__all__ = ["safe_eval", "UnsafeExpressionError"]
+__all__ = ["safe_eval", "check_expression", "UnsafeExpressionError"]
 
 
 class UnsafeExpressionError(ValueError):
@@ -314,3 +314,78 @@ def safe_eval(
         raise UnsafeExpressionError("Expression is too complex")
 
     return _eval_node(tree.body, names, frozenset(allowed_call_names))
+
+
+#: Every kind of element ``_eval_node`` evaluates. An operator, a keyword and a
+#: name's context are parts of those, checked with the element they belong to.
+_EVALUATED = (
+    ast.Constant,
+    ast.Name,
+    ast.BoolOp,
+    ast.UnaryOp,
+    ast.BinOp,
+    ast.Compare,
+    ast.List,
+    ast.Tuple,
+    ast.Set,
+    ast.Dict,
+    ast.Subscript,
+    ast.Slice,
+    ast.Attribute,
+    ast.Call,
+)
+
+
+def _check_node(node: ast.AST, allowed_call_names: FrozenSet[str]) -> None:
+    """Refuse one element that ``_eval_node`` refuses whatever the values are."""
+    if isinstance(node, ast.expr) and not isinstance(node, _EVALUATED):
+        raise UnsafeExpressionError(
+            f"Unsupported expression element: {type(node).__name__}"
+        )
+    if isinstance(node, ast.Name):
+        _ensure_safe_name(node.id)
+    elif isinstance(node, ast.Attribute):
+        _ensure_safe_name(node.attr)
+    elif isinstance(node, ast.UnaryOp) and type(node.op) not in _UNARY_OPS:
+        raise UnsafeExpressionError(
+            f"Unsupported unary operator: {type(node.op).__name__}"
+        )
+    elif isinstance(node, ast.BinOp) and type(node.op) not in _BIN_OPS:
+        raise UnsafeExpressionError(
+            f"Unsupported binary operator: {type(node.op).__name__}"
+        )
+    elif isinstance(node, ast.Dict) and any(key is None for key in node.keys):
+        raise UnsafeExpressionError("Unpacking (**) is not allowed")
+    elif isinstance(node, ast.keyword) and node.arg is None:
+        raise UnsafeExpressionError("Keyword (**) unpacking is not allowed in calls")
+    elif isinstance(node, ast.Call):
+        func = node.func
+        if isinstance(func, ast.Name):
+            if func.id not in allowed_call_names:
+                raise UnsafeExpressionError(f"Call to '{func.id}' is not allowed")
+        elif isinstance(func, ast.Attribute):
+            if func.attr not in _ALLOWED_METHODS:
+                raise UnsafeExpressionError(f"Method '{func.attr}' is not allowed")
+        else:
+            raise UnsafeExpressionError("Only direct name and method calls are allowed")
+
+
+def check_expression(
+    expression: str, allowed_call_names: FrozenSet[str] = frozenset()
+) -> None:
+    """Refuse an expression that ``safe_eval`` could never evaluate.
+
+    For the moment an expression is saved, when there are no values yet: a name
+    nobody knows is fine here and an error only when it is evaluated.
+
+    Raises:
+        UnsafeExpressionError: It does not parse, or uses a disallowed construct.
+    """
+    try:
+        nodes = list(ast.walk(ast.parse(expression, mode="eval").body))
+    except (SyntaxError, ValueError, RecursionError, MemoryError) as error:
+        raise UnsafeExpressionError("It is not a valid expression") from error
+    if len(nodes) >= _MAX_NODES:
+        raise UnsafeExpressionError("Expression is too complex")
+    for node in nodes:
+        _check_node(node, allowed_call_names)

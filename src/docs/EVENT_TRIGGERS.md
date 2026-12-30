@@ -47,7 +47,7 @@ never definitions, tools, memory, or secrets. Columns of `triggerqueue`:
 | `causation_run_id` | the run whose completion emitted this event |
 | `idempotency_key` | unique — dedupes duplicate producers and double emissions |
 
-Via the REST API (`POST /triggers/events`), `group_id` is **always stamped from
+Via the REST API (`POST /triggers`), `group_id` is **always stamped from
 the authenticated caller's group context** — the request body has no tenant
 field. Only a direct-SQL producer sets the column itself.
 
@@ -112,10 +112,21 @@ happen.
 
 - An **emit rule** (`POST /triggers/emit-rules`) opts a saved crew/flow in to
   announcing a lifecycle type. When a run of that producer reaches a terminal
-  status, the emit hook fires.
+  status, the emit hook fires. An optional `condition` decides whether the event
+  is sent, see below.
 - A **subscription** (`POST /triggers/subscriptions`) binds a canonical event
   name to a target to run. Every enabled subscription to the emitted event
   becomes one queue row.
+
+**Conditions on emit rules.** `condition` is checked on the run's result, with the
+same expressions as a flow router's conditions: `score > 0.8`,
+`state.get('region') == 'EU'`, `'overdue' in result`. The result's fields can be
+used by name, also when the result is JSON inside text; `result` is the whole
+result (for a `failed` event, the error). With several rules for the same event,
+one whose condition holds is enough. A condition that can never work is refused
+when the rule is saved (400). One that cannot be checked on a result, for example
+because a field is missing, sends no event and logs a warning. The condition is
+set through the API; the triggers page does not show it yet.
 
 The downstream run's inputs come from the upstream output, resolved in this
 order:

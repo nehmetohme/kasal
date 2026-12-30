@@ -8,7 +8,7 @@ introspection escapes that an empty __builtins__ does NOT prevent.
 
 import pytest
 
-from src.utils.safe_eval import UnsafeExpressionError, safe_eval
+from src.utils.safe_eval import UnsafeExpressionError, check_expression, safe_eval
 
 # Bare names the flow engine permits (mirrors flow_router_methods.FLOW_CONDITION_CALLS).
 CALLS = frozenset({"int", "float", "str", "bool", "len", "abs", "min", "max"})
@@ -132,3 +132,53 @@ class TestAstShapeInvariants:
         )
         with pytest.raises(ValueError):
             _eval_node(node, {}, CALLS)
+
+
+class TestCheckExpression:
+    """``check_expression`` refuses what ``safe_eval`` would, without any values."""
+
+    CALLS = frozenset({"int", "len"})
+
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            "a >",
+            "",
+            "_a",
+            "a.__class__",
+            "().__class__.__bases__[0]",
+            "open('x')",
+            "a.format(1)",
+            "a.pop()",
+            "len(*a)",
+            "len(**a)",
+            "(lambda: 1)()",
+            "[x for x in a]",
+            "{**a}",
+            "f'{a}'",
+            "(b := 1)",
+            "~a",
+            "a << 1",
+            "a if b else c",
+            "+".join(["1"] * 2000),
+        ],
+    )
+    def test_both_refuse(self, expression):
+        names = {"a": {"x": 1}, "b": 1, "c": 2, "len": len, "int": int}
+        with pytest.raises((UnsafeExpressionError, SyntaxError)):
+            safe_eval(expression, names, self.CALLS)
+        with pytest.raises(UnsafeExpressionError):
+            check_expression(expression, self.CALLS)
+
+    @pytest.mark.parametrize(
+        "expression",
+        [
+            "a > 1 and not b",
+            "-a ** 2 // 3 in [1, 2]",
+            "state.get('x', {'k': (1, {2})})['k'][0:1]",
+            "len(result.lower().split(',')) >= int('2')",
+            "a.b.c is not None",
+        ],
+    )
+    def test_a_name_without_a_value_is_no_reason_to_refuse(self, expression):
+        check_expression(expression, self.CALLS)

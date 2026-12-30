@@ -27,6 +27,7 @@ from src.repositories.event_subscription_repository import (
 )
 from src.repositories.trigger_queue_repository import TriggerQueueRepository
 from src.services.settings.engine_settings import setting as engine_setting
+from src.services.triggers.emit_condition import rule_applies
 from src.services.triggers.event_types import EventType, canonical_event_name
 
 logger = LoggerManager.get_instance().system
@@ -209,8 +210,14 @@ class EmitService:
         rules = await self.rules.find_enabled_for_target(
             kind, str(target_id), group_ids
         )
-        # The producer only emits if it has an enabled rule for THIS lifecycle type.
-        if not any((r.event_type or "") == event_type for r in rules):
+        # The producer only emits if it has an enabled rule for THIS lifecycle
+        # type whose condition the result meets.
+        rules = [
+            r
+            for r in rules
+            if (r.event_type or "") == event_type and rule_applies(r, result, job_id)
+        ]
+        if not rules:
             return 0
 
         canonical = canonical_event_name(kind, str(target_id), event_type)
@@ -218,15 +225,8 @@ class EmitService:
         if not subs:
             return 0
 
-        # Carry a schema pointer if the emit rule declared one for this type.
-        emit_schema = next(
-            (
-                r.schema_ref
-                for r in rules
-                if (r.event_type or "") == event_type and r.schema_ref
-            ),
-            None,
-        )
+        # Carry a schema pointer if one of those rules declared one.
+        emit_schema = next((r.schema_ref for r in rules if r.schema_ref), None)
 
         thread_id = correlation_id or job_id
         enqueued = 0

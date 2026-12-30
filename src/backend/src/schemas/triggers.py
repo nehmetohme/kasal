@@ -145,7 +145,9 @@ class EmitRuleCreate(BaseModel):
         None, description="Object Management schema name the emitted payload matches"
     )
     condition: Optional[str] = Field(
-        None, description="Optional guard over the run output; null = always emit"
+        None,
+        description="When to emit, checked on the run's result, e.g. `score > 0.8`. "
+        "The same expressions as a flow router's conditions; null = always emit",
     )
     enabled: bool = True
 

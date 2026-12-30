@@ -11,14 +11,44 @@ file-size ceiling and could not keep growing.
 
 import json
 import logging
-from typing import Any, Dict
+from typing import Any, Dict, Final
 
 from src.services.flow_builder.modules.flow_conditions import (
     ConditionState,
     make_where,
 )
+from src.utils.safe_eval import UnsafeExpressionError, safe_eval
 
 logger = logging.getLogger(__name__)
+
+#: Bare names a router condition may call. They mirror the safe numeric and
+#: string helpers in the evaluation context; safe_eval rejects everything else.
+FLOW_CONDITION_CALLS: Final = frozenset(
+    {"int", "float", "str", "bool", "len", "abs", "min", "max", "where"}
+)
+
+#: What evaluating one user-written condition can raise: a construct safe_eval
+#: refuses (UnsafeExpressionError, a ValueError), text that does not parse, an
+#: operation the values do not support, or an expression nested too deeply.
+CONDITION_ERRORS: Final = (
+    UnsafeExpressionError,
+    SyntaxError,
+    ArithmeticError,
+    LookupError,
+    TypeError,
+    ValueError,
+    AttributeError,
+    RecursionError,
+)
+
+
+def evaluate_condition(condition: object, eval_context: Dict[str, object]) -> bool:
+    """Whether one condition holds; raises one of ``CONDITION_ERRORS`` if it cannot say."""
+    if not isinstance(condition, str):
+        raise UnsafeExpressionError("Expression must be a string")
+    return bool(
+        safe_eval(condition, eval_context, allowed_call_names=FLOW_CONDITION_CALLS)
+    )
 
 
 def coerce_scalar_value(val: Any) -> Any:

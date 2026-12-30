@@ -23,8 +23,10 @@ from src.services.flow_builder.modules.flow_assembly import FlowAssembly
 from src.services.flow_builder.modules.flow_class_state import record
 from src.services.flow_builder.modules.flow_conditions import report_no_route
 from src.services.flow_builder.modules.flow_eval_context import (
+    CONDITION_ERRORS,
     build_eval_context,
     coerce_scalar_value,
+    evaluate_condition,
 )
 from src.services.flow_builder.modules.route_listener import route_listener_factory
 from src.services.flow_builder.modules.router_dependencies import (
@@ -32,7 +34,6 @@ from src.services.flow_builder.modules.router_dependencies import (
     route_method_name,
 )
 from src.services.flow_builder.runtime import router
-from src.utils.safe_eval import UnsafeExpressionError, safe_eval
 
 logger = LoggerManager.get_instance().flow
 
@@ -44,26 +45,6 @@ RouteChoice = Union[str, list[str], None]
 #: The one route name that means "when nothing else matched". A wire value
 #: shared with the frontend (flowConfigBuilder.DEFAULT_ROUTE_NAME).
 DEFAULT_ROUTE: Final[str] = "default"
-
-#: Bare names a router condition may call. They mirror the safe numeric and
-#: string helpers in the evaluation context; safe_eval rejects everything else.
-FLOW_CONDITION_CALLS: Final = frozenset(
-    {"int", "float", "str", "bool", "len", "abs", "min", "max", "where"}
-)
-
-#: What evaluating one user-written condition can raise: a construct safe_eval
-#: refuses (UnsafeExpressionError, a ValueError), text that does not parse, an
-#: operation the values do not support, or an expression nested too deeply.
-CONDITION_ERRORS: Final = (
-    UnsafeExpressionError,
-    SyntaxError,
-    ArithmeticError,
-    LookupError,
-    TypeError,
-    ValueError,
-    AttributeError,
-    RecursionError,
-)
 
 
 def pick_legacy_route(
@@ -112,15 +93,6 @@ def route_task_methods(routers: Sequence[RouterConfig]) -> dict[str, str]:
     return methods
 
 
-def _evaluate(condition: object, eval_context: dict[str, object]) -> bool:
-    """Whether one condition holds; raises one of ``CONDITION_ERRORS`` if it cannot say."""
-    if not isinstance(condition, str):
-        raise UnsafeExpressionError("Expression must be a string")
-    return bool(
-        safe_eval(condition, eval_context, allowed_call_names=FLOW_CONDITION_CALLS)
-    )
-
-
 def _log_context(eval_context: dict[str, object]) -> None:
     logger.info("Context keys: %s", list(eval_context))
     logger.info("State contents: %s", eval_context.get("state", {}))
@@ -152,7 +124,7 @@ def _matching_routes(
         text = condition if isinstance(condition, str) else repr(condition)
         logger.info("Evaluating condition for route '%s': %s", route_name, text)
         try:
-            holds = _evaluate(condition, eval_context)
+            holds = evaluate_condition(condition, eval_context)
         except CONDITION_ERRORS as error:
             logger.warning(
                 "Error evaluating condition for route '%s': %s", route_name, error
@@ -206,7 +178,7 @@ def _legacy_condition_route(
     logger.info("Evaluating legacy condition: %s", condition)
     _log_context(eval_context)
     try:
-        holds = _evaluate(condition, eval_context)
+        holds = evaluate_condition(condition, eval_context)
     except CONDITION_ERRORS as error:
         logger.warning(
             "Router %s condition could not be evaluated (%s: %s) - no route "

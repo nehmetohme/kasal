@@ -17,6 +17,7 @@ from src.repositories.event_subscription_repository import (
     EventSubscriptionRepository,
 )
 from src.schemas.triggers import EmitRuleCreate, SubscriptionCreate
+from src.services.triggers.emit_condition import clean_condition
 from src.utils.user_context import GroupContext
 
 logger = LoggerManager.get_instance().system
@@ -71,7 +72,7 @@ class SubscriptionService:
             on_target=payload.on_target.model_dump(),
             event_type=payload.event_type,
             schema_ref=payload.schema_ref,
-            condition=payload.condition,
+            condition=clean_condition(payload.condition),
             enabled=payload.enabled,
         )
         logger.info(
