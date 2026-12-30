@@ -361,7 +361,7 @@
   "src/services/execution/harnesses/crewai/build.py::Any": 10,
   "src/services/execution/harnesses/crewai/checkpoint.py::Any": 10,
   "src/services/execution/harnesses/crewai/deadline.py::Any": 7,
-  "src/services/execution/harnesses/crewai/events.py::Any": 8,
+  "src/services/execution/harnesses/crewai/events.py::Any": 3,
   "src/services/execution/harnesses/crewai/guardrails.py::Any": 11,
   "src/services/execution/harnesses/crewai/guardrails.py::type-ignore": 2,
   "src/services/execution/harnesses/crewai/kwargs.py::Any": 5,

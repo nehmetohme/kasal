@@ -324,6 +324,43 @@ class TestEventBridge:
         assert "flush" in order, "teardown never flushed the CrewAI bus"
         assert order.index("flush") < order.index("off")
 
+    def test_runs_in_flight_together_republish_each_event_once(self):
+        """Chat runs side by side in one process, and each installs the bridge.
+
+        With a bridge per run every event was republished once per run in
+        flight, so an answer appeared twice in its own chat. The first run to
+        end must not take the bridge away from the one still working.
+        """
+        from crewai.events.types.agent_events import (
+            LiteAgentExecutionCompletedEvent as CrewEvent,
+        )
+
+        seen = []
+        handler = lambda source, event: seen.append(event.output)  # noqa: E731
+        event_bus.register_handler(
+            kasal_events.LiteAgentExecutionCompletedEvent, handler
+        )
+        crewai_bus = importlib.import_module("crewai.events.event_bus").crewai_event_bus
+
+        def _emit(output):
+            future = crewai_bus.emit("source", CrewEvent(agent_info={}, output=output))
+            if future is not None:
+                future.result(timeout=10)
+
+        first, second = bridge.bridge_events(), bridge.bridge_events()
+        try:
+            first.__enter__()
+            second.__enter__()
+            _emit("both running")
+            first.__exit__(None, None, None)
+            _emit("one left")
+            second.__exit__(None, None, None)
+            _emit("none left")
+        finally:
+            event_bus.off(kasal_events.LiteAgentExecutionCompletedEvent, handler)
+
+        assert seen == ["both running", "one left"]
+
     def test_a_translation_failure_does_not_propagate_into_the_run(self):
         """Telemetry must never fail an execution."""
 

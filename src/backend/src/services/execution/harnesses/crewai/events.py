@@ -36,14 +36,17 @@ account for every event the trace map knows about.
 from __future__ import annotations
 
 import importlib
+import threading
 from contextlib import contextmanager
-from typing import Any, Callable, Dict, Iterator, List, Tuple
+from typing import Any, Callable, Dict, Iterator, List, Protocol, Tuple
 
 from src.core import events as kasal_events
 from src.core.events import event_bus
 from src.core.logger import LoggerManager
 
 logger = LoggerManager.get_instance().crew
+
+Handler = Callable[[object, object], None]
 
 #: How long teardown waits for in-flight bridge handlers. CrewAI's own default
 #: is 30s, which is a request-length pause on the Chat path; a few seconds
@@ -207,38 +210,84 @@ def _pairs() -> List[Tuple[type, type]]:
     return resolved
 
 
+def _republish_as(kasal_cls: type) -> Handler:
+    def _handler(source: object, event: object) -> None:
+        try:
+            event_bus.emit(source, _translate(kasal_cls, event))
+        except Exception as e:  # noqa: BLE001 — telemetry never fails a run
+            logger.warning(
+                "Could not bridge CrewAI %s onto the Kasal bus: %s",
+                type(event).__name__,
+                e,
+            )
+
+    return _handler
+
+
+class _CrewAIBus(Protocol):
+    def register_handler(self, event_type: type, handler: Handler) -> None: ...
+
+    def off(self, event_type: type, handler: Handler) -> None: ...
+
+
+class _SharedBridge:
+    """The one set of bridge handlers, held by every run in flight.
+
+    Both buses are process-wide and the Chat path runs many turns side by side.
+    A set per run republished every event once per run in flight, so each step
+    showed up twice in its own chat; which run an event belongs to is for the
+    subscriber on Kasal's bus to decide.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._runs = 0
+        self._registered: List[Tuple[type, Handler]] = []
+
+    def acquire(self, crewai_bus: _CrewAIBus) -> None:
+        with self._lock:
+            self._runs += 1
+            if self._runs > 1:
+                return
+            for crew_cls, kasal_cls in _pairs():
+                handler = _republish_as(kasal_cls)
+                crewai_bus.register_handler(crew_cls, handler)
+                self._registered.append((crew_cls, handler))
+            logger.info(
+                "CrewAI event bridge installed for %d event type(s)",
+                len(self._registered),
+            )
+
+    def release(self, crewai_bus: _CrewAIBus) -> None:
+        with self._lock:
+            self._runs -= 1
+            if self._runs > 0:
+                return
+            registered, self._registered = self._registered, []
+            for crew_cls, handler in registered:
+                try:
+                    crewai_bus.off(crew_cls, handler)
+                except Exception as e:  # noqa: BLE001 — teardown must not raise
+                    logger.debug(
+                        "Could not remove CrewAI handler for %s: %s", crew_cls, e
+                    )
+
+
+_shared_bridge = _SharedBridge()
+
+
 @contextmanager
 def bridge_events() -> Iterator[None]:
     """Republish CrewAI's events on Kasal's bus for the duration of a run.
 
-    Handlers are removed on exit, including when the run raises. The Chat path
-    serves many turns in one process, so a handler that outlived its run would
-    keep firing against a finished execution — which is how a trace ends up
-    attached to the wrong job.
+    Handlers are removed when the last run in flight exits, including when it
+    raises. The Chat path serves many turns in one process, so a handler that
+    outlived its run would keep firing against a finished execution — which is
+    how a trace ends up attached to the wrong job.
     """
     crewai_bus = importlib.import_module("crewai.events.event_bus").crewai_event_bus
 
-    registered: List[Tuple[type, Any]] = []
-
-    def _make(kasal_cls: type) -> Callable[[Any, Any], None]:
-        def _handler(source: Any, event: Any) -> None:
-            try:
-                event_bus.emit(source, _translate(kasal_cls, event))
-            except Exception as e:  # noqa: BLE001 — telemetry never fails a run
-                logger.warning(
-                    "Could not bridge CrewAI %s onto the Kasal bus: %s",
-                    type(event).__name__,
-                    e,
-                )
-
-        return _handler
-
-    for crew_cls, kasal_cls in _pairs():
-        handler = _make(kasal_cls)
-        crewai_bus.register_handler(crew_cls, handler)
-        registered.append((crew_cls, handler))
-
-    logger.info("CrewAI event bridge installed for %d event type(s)", len(registered))
+    _shared_bridge.acquire(crewai_bus)
     try:
         yield
     finally:
@@ -260,9 +309,4 @@ def bridge_events() -> Iterator[None]:
                 _FLUSH_TIMEOUT_SECONDS,
                 e,
             )
-
-        for crew_cls, handler in registered:
-            try:
-                crewai_bus.off(crew_cls, handler)
-            except Exception as e:  # noqa: BLE001 — teardown must not raise
-                logger.debug("Could not remove CrewAI handler for %s: %s", crew_cls, e)
+        _shared_bridge.release(crewai_bus)
