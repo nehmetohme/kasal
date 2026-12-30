@@ -87,6 +87,6 @@ async def test_list_get_create_update_delete_paths():
     assert resp["status"] == "success"
 
     # delete all
-    svc.delete_all_flows_for_group = AsyncMock(return_value=None)
+    svc.delete_all_flows_for_group = AsyncMock(return_value=2)
     resp2 = await delete_all_flows(service=svc, group_context=gc())
-    assert resp2["status"] == "success"
+    assert resp2.deleted == 2

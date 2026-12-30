@@ -296,22 +296,32 @@ class FlowService:
 
     async def delete_all_flows_for_group(
         self, group_context: Optional[GroupContext]
-    ) -> None:
+    ) -> int:
         """
-        Delete all flows for the user's groups. Their runs are kept.
+        Delete all flows for the user's groups, or none of them. Their runs are kept.
 
         Args:
             group_context: Group context with group_ids list
-        """
-        if not group_context or not group_context.group_ids:
-            return
 
+        Returns:
+            How many flows were deleted
+
+        Raises:
+            KasalError: A flow could not be deleted. It is named, and the flows
+                deleted before it are back
+        """
         flows = await self.get_all_flows_for_group(group_context)
-        for flow in flows:
+        # Read before the first delete: a failed one rolls the session back,
+        # and after that a flow's fields cannot be read any more.
+        for flow_id, name in [(flow.id, flow.name) for flow in flows]:
             try:
-                await self.delete_flow_with_group_check(flow.id, group_context)
-            except Exception as e:
-                logger.error(f"Error deleting flow {flow.id}: {e}")
+                await self.delete_flow_with_group_check(flow_id, group_context)
+            except KasalError as error:
+                raise KasalError(
+                    detail=f"The flow '{name}' could not be deleted, so no flow was deleted",
+                    status_code=error.status_code,
+                ) from error
+        return len(flows)
 
     async def get_flows_by_ids(
         self, flow_ids: List[Union[uuid.UUID, str]]
@@ -585,21 +595,6 @@ class FlowService:
         await repository.delete(flow_id)
         logger.info(f"Successfully deleted flow {flow_id}")
         return True
-
-    async def delete_all_flows(self) -> None:
-        """
-        Delete all flows (backward compatibility).
-        Use with caution - this does not check for execution records.
-        """
-        repository = FlowRepository(self.session)
-        await repository.delete_all()
-        try:
-            from src.services.publications import cleanup
-
-            await cleanup.withdraw_all(self.session, "flow")
-        except Exception as exc:  # noqa: BLE001 — the flows are already gone
-            logger.warning(f"Could not unpublish deleted flows: {exc}")
-        logger.info("Deleted all flows")
 
     async def validate_flow_data(self, flow_in: FlowCreate) -> Dict[str, Any]:
         """

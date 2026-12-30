@@ -447,14 +447,12 @@ class TestDeleteAllFlows:
 
     def test_delete_all_flows_success(self, client, mock_flow_service):
         """Test successful deletion of all flows."""
-        mock_flow_service.delete_all_flows_for_group.return_value = None
+        mock_flow_service.delete_all_flows_for_group.return_value = 2
 
         response = client.delete("/flows")
 
         assert response.status_code == 200
-        data = response.json()
-        assert data["status"] == "success"
-        assert "All flows deleted successfully" in data["message"]
+        assert response.json() == {"deleted": 2}
         mock_flow_service.delete_all_flows_for_group.assert_called_once()
 
     def test_delete_all_flows_service_error(self, client, mock_flow_service):

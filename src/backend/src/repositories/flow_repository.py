@@ -254,41 +254,6 @@ class FlowRepository(BaseRepository[Flow]):
         """
         return bindparam("flow_id", type_=PGUUID(as_uuid=True))
 
-    async def delete_all(self) -> None:
-        """
-        Delete all flows, handling foreign key constraints by deleting related records first.
-
-        Returns:
-            None
-        """
-        import logging
-
-        logger = logging.getLogger(__name__)
-
-        try:
-            # Delete all flow executions from executionhistory table
-            exec_delete_query = text("""
-            DELETE FROM executionhistory WHERE execution_type = 'flow'
-            """)
-            await self.session.execute(exec_delete_query)
-            logger.info("Deleted all flow executions from executionhistory")
-
-            # Delete all flows
-            flow_delete_query = text("""
-            DELETE FROM flows
-            """)
-            await self.session.execute(flow_delete_query)
-            logger.info("Deleted all flows")
-
-            # Flush the changes
-            await self.session.flush()
-
-        except Exception as e:
-            # Roll back on error
-            await self.session.rollback()
-            logger.error(f"Error during delete_all operation: {str(e)}")
-            raise
-
 
 # SyncFlowRepository removed - use async FlowRepository instead
 # All database operations must be async

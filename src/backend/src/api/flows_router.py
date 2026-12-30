@@ -17,7 +17,12 @@ from src.schemas.execution_history import (
     CheckpointListResponse,
     CrewCheckpointInfo,
 )
-from src.schemas.flow import FlowCreate, FlowResponse, FlowUpdate
+from src.schemas.flow import (
+    FlowCreate,
+    FlowResponse,
+    FlowsDeletedResponse,
+    FlowUpdate,
+)
 from src.schemas.flow_generation import FlowGenerationRequest, FlowGenerationResponse
 from src.services.execution.checkpointing.service import CheckpointService
 from src.services.execution.history import ExecutionHistoryService
@@ -280,13 +285,14 @@ async def delete_flow(
         raise
 
 
-@router.delete("", response_model=None, status_code=status.HTTP_200_OK)
+@router.delete("", response_model=FlowsDeletedResponse, status_code=status.HTTP_200_OK)
 async def delete_all_flows(
     service: Annotated[FlowService, Depends(get_flow_service)],
     group_context: GroupContextDep,
-) -> Dict[str, Any]:
+) -> FlowsDeletedResponse:
     """
-    Delete all flows for the current group.
+    Delete every flow of the current group, or none when one of them cannot be
+    deleted. Their runs stay in the run history.
     Only Admins can delete all flows (mirrors delete_all_crews).
 
     Args:
@@ -294,13 +300,16 @@ async def delete_all_flows(
         group_context: Group context from headers
 
     Returns:
-        Success message
+        How many flows were deleted
+
+    Raises:
+        KasalError: A flow could not be deleted; it is named and nothing changed
     """
     if not check_role_in_context(group_context, ["admin"]):
         raise ForbiddenError("Only admins can delete all flows")
 
-    await service.delete_all_flows_for_group(group_context)
-    return {"status": "success", "message": "All flows deleted successfully"}
+    deleted = await service.delete_all_flows_for_group(group_context)
+    return FlowsDeletedResponse(deleted=deleted)
 
 
 def _parse_completed_at(value: Any) -> Any:

@@ -220,7 +220,7 @@ the stored `config` is kept.
 | `GET` | `/flows/{flow_id}` | Get a flow |
 | `PUT` | `/flows/{flow_id}` | Update a flow |
 | `DELETE` | `/flows/{flow_id}` | Delete a flow. Its runs stay in the run history; `?force=true` deletes them too |
-| `DELETE` | `/flows` | Delete every flow in the teamspace. Their runs stay in the run history |
+| `DELETE` | `/flows` | Delete every flow in the teamspace, or none if one cannot be deleted (the error names it). Answers `{"deleted": <count>}`. Admins only. Their runs stay in the run history |
 | `POST` | `/flows/debug` | Validate a flow payload |
 | `GET` | `/flows/{flow_id}/checkpoints` | Checkpoints recorded for this flow |
 | `DELETE` | `/flows/{flow_id}/checkpoints/{execution_id}` | Drop one run's checkpoints |

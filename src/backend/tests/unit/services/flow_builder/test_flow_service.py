@@ -405,20 +405,6 @@ class TestFlowService:
             assert "execution records" in str(exc_info.value.detail)
 
     @pytest.mark.asyncio
-    async def test_delete_all_flows(self, flow_service):
-        """Test deleting all flows."""
-        with patch(
-            "src.services.flow_builder.flow_service.FlowRepository"
-        ) as MockRepository:
-            mock_repo = AsyncMock()
-            MockRepository.return_value = mock_repo
-            mock_repo.delete_all.return_value = None
-
-            await flow_service.delete_all_flows()
-
-            mock_repo.delete_all.assert_called_once()
-
-    @pytest.mark.asyncio
     async def test_validate_flow_data_success(self, flow_service, flow_create_data):
         """Test successful flow data validation."""
         flow_create = FlowCreate(**flow_create_data)

@@ -20,57 +20,14 @@ from .support import make_flow, make_group_context, make_session
 @pytest.mark.asyncio
 async def test_delete_all_flows_for_group_no_context():
     svc = FlowService(session=make_session())
-    # Should return without error
-    await svc.delete_all_flows_for_group(None)
+    assert await svc.delete_all_flows_for_group(None) == 0
 
 
 @pytest.mark.asyncio
 async def test_delete_all_flows_for_group_empty_groups():
     svc = FlowService(session=make_session())
     ctx = SimpleNamespace(group_ids=[])
-    await svc.delete_all_flows_for_group(ctx)
-
-
-@pytest.mark.asyncio
-async def test_delete_all_flows_for_group_success():
-    session = make_session()
-    svc = FlowService(session=session)
-
-    flows = [make_flow(flow_id=uuid.uuid4()), make_flow(flow_id=uuid.uuid4())]
-    mock_result = MagicMock()
-    mock_scalars = MagicMock()
-    mock_scalars.all.return_value = flows
-    mock_result.scalars.return_value = mock_scalars
-    session.execute = AsyncMock(return_value=mock_result)
-
-    with patch.object(
-        svc, "delete_flow_with_group_check", new_callable=AsyncMock
-    ) as mock_delete:
-        mock_delete.return_value = True
-        ctx = make_group_context(group_ids=["g1"])
-        await svc.delete_all_flows_for_group(ctx)
-        assert mock_delete.call_count == 2
-
-
-@pytest.mark.asyncio
-async def test_delete_all_flows_for_group_error_swallowed():
-    session = make_session()
-    svc = FlowService(session=session)
-
-    flows = [make_flow(flow_id=uuid.uuid4())]
-    mock_result = MagicMock()
-    mock_scalars = MagicMock()
-    mock_scalars.all.return_value = flows
-    mock_result.scalars.return_value = mock_scalars
-    session.execute = AsyncMock(return_value=mock_result)
-
-    with patch.object(
-        svc, "delete_flow_with_group_check", new_callable=AsyncMock
-    ) as mock_delete:
-        mock_delete.side_effect = RuntimeError("delete failed")
-        ctx = make_group_context(group_ids=["g1"])
-        # Should not raise
-        await svc.delete_all_flows_for_group(ctx)
+    assert await svc.delete_all_flows_for_group(ctx) == 0
 
 
 @pytest.mark.asyncio

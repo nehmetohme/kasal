@@ -19,7 +19,7 @@
   "src/api/execution_trace_router.py::Any": 4,
   "src/api/executions_router.py::Any": 3,
   "src/api/flow_execution_router.py::Any": 3,
-  "src/api/flows_router.py::Any": 7,
+  "src/api/flows_router.py::Any": 6,
   "src/api/group_tools_router.py::Any": 2,
   "src/api/healthcheck_router.py::Any": 4,
   "src/api/logs_router.py::Any": 2,

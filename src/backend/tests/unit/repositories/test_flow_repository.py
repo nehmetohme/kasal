@@ -7,7 +7,7 @@ CRUD operations, UUID handling, cascading deletes, and error handling.
 
 import uuid
 from datetime import datetime
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from sqlalchemy import select
@@ -181,43 +181,6 @@ class TestFlowRepositoryFindAll:
         mock_async_session.execute.assert_called_once()
 
 
-class TestFlowRepositoryDeleteAll:
-    """Test cases for delete_all method."""
-
-    @pytest.mark.asyncio
-    async def test_delete_all_success(self, flow_repository, mock_async_session):
-        """Test successful delete all flows operation."""
-        mock_async_session.execute.side_effect = [
-            MagicMock(),  # Delete flow executions from executionhistory
-            MagicMock(),  # Delete flows
-        ]
-
-        await flow_repository.delete_all()
-
-        # New implementation: 2 delete operations (executions + flows)
-        assert mock_async_session.execute.call_count == 2
-        mock_async_session.flush.assert_called_once()
-
-        # Verify the order of deletions
-        call_args_list = mock_async_session.execute.call_args_list
-        assert len(call_args_list) == 2
-
-        # Each call should have a text() query
-        for call_args in call_args_list:
-            query = call_args[0][0]
-            assert hasattr(query, "text")  # Should be a text() query
-
-    @pytest.mark.asyncio
-    async def test_delete_all_database_error(self, flow_repository, mock_async_session):
-        """Test delete all with database error."""
-        mock_async_session.execute.side_effect = Exception("Delete error")
-
-        with pytest.raises(Exception, match="Delete error"):
-            await flow_repository.delete_all()
-
-        mock_async_session.rollback.assert_called_once()
-
-
 class TestFlowRepositoryIntegration:
     """Integration test cases testing method interactions."""
 
@@ -271,33 +234,3 @@ class TestFlowRepositoryErrorHandling:
 
         with pytest.raises(Exception, match="Database offline"):
             await flow_repository.find_all()
-
-
-class TestFlowRepositoryQueryConstruction:
-    """Test cases for query construction and SQL generation."""
-
-    @pytest.mark.asyncio
-    async def test_delete_all_sql_order(self, flow_repository, mock_async_session):
-        """Test that delete_all executes SQL in correct order."""
-        mock_async_session.execute.side_effect = [
-            MagicMock(),  # Delete flow executions from executionhistory
-            MagicMock(),  # Delete flows
-        ]
-
-        await flow_repository.delete_all()
-
-        # Verify the correct order of SQL operations (2 queries now)
-        call_args_list = mock_async_session.execute.call_args_list
-        assert len(call_args_list) == 2
-
-        # Each should be a text() query
-        for call_args in call_args_list:
-            query = call_args[0][0]
-            assert hasattr(query, "text")
-
-        # Check the order by examining the SQL content
-        exec_delete_query = call_args_list[0][0][0]
-        flow_delete_query = call_args_list[1][0][0]
-
-        assert "executionhistory" in str(exec_delete_query.text)
-        assert "flows" in str(flow_delete_query.text)

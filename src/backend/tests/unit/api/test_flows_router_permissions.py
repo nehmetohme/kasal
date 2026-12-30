@@ -82,9 +82,9 @@ async def test_delete_all_flows_is_admin_only():
         with pytest.raises(ForbiddenError):
             await delete_all_flows(service=svc, group_context=gc(role))
 
-    svc.delete_all_flows_for_group = AsyncMock(return_value=None)
+    svc.delete_all_flows_for_group = AsyncMock(return_value=2)
     result = await delete_all_flows(service=svc, group_context=gc("admin"))
-    assert result["status"] == "success"
+    assert result.deleted == 2
 
 
 @pytest.mark.asyncio

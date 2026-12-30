@@ -168,3 +168,9 @@ class FlowResponse(BaseModel):
     updated_at: str
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class FlowsDeletedResponse(BaseModel):
+    """What ``DELETE /flows`` answers. It deletes all of them or fails."""
+
+    deleted: int = Field(..., description="How many flows were deleted")
