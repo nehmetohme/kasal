@@ -1,6 +1,7 @@
 import React from 'react';
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
+import type { CrewInputsState } from '../../hooks/useCrewInputs';
 import type { JudgeRegistryInfo } from '../../../../../api/config/PromptOptimizationService';
 
 interface StartOptimizationBarProps {
@@ -8,6 +9,7 @@ interface StartOptimizationBarProps {
   hasActiveRun: boolean;
   crewId: string | null;
   budget: number;
+  inputs: CrewInputsState;
   judgeRegistry: JudgeRegistryInfo | null;
   onStart: () => Promise<void>;
 }
@@ -18,17 +20,20 @@ const StartOptimizationBar: React.FC<StartOptimizationBarProps> = ({
   hasActiveRun,
   crewId,
   budget,
+  inputs,
   judgeRegistry,
   onStart,
 }) => (
   <>
     <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 2, mt: 2.5 }}>
-      <Button variant="contained" color="inherit" onClick={onStart} disabled={starting || hasActiveRun || !crewId || Boolean(judgeRegistry && !judgeRegistry.kind)}
+      <Button variant="contained" color="inherit" onClick={onStart} disabled={starting || hasActiveRun || !crewId || !inputs.ready || Boolean(judgeRegistry && !judgeRegistry.kind)}
         startIcon={starting ? <CircularProgress size={16} /> : <AutoFixHighIcon />}
         sx={{ borderRadius: 2.5, boxShadow: 'none', bgcolor: 'text.primary', color: 'background.paper', '&:hover': { bgcolor: 'text.secondary', boxShadow: 'none' } }}>
         {starting ? 'Starting…' : hasActiveRun ? 'Run in progress…' : 'Start optimization'}
       </Button>
-      <Typography variant="caption" color="text.secondary">Up to {budget} evaluations · GEPA prompt optimization</Typography>
+      <Typography variant="caption" color="text.secondary">
+        {inputs.missing.length > 0 ? `Fill in first: ${inputs.missing.join(', ')}` : `Up to ${budget} evaluations · GEPA prompt optimization`}
+      </Typography>
     </Box>
     {judgeRegistry && !judgeRegistry.kind && <Alert severity="info" icon={false} sx={{ mt: 2, bgcolor: 'action.hover', color: 'text.secondary', borderRadius: 3 }}>
       <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>Connect a prompt registry to start</Typography>

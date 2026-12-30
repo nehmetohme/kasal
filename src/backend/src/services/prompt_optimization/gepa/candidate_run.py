@@ -26,9 +26,11 @@ def _sync_run_crew(
     timeout: int,
     group_context: Optional[GroupContext] = None,
     user_token: Optional[str] = None,
+    inputs: Optional[Dict[str, object]] = None,
 ) -> str:
-    """Execute a crew (candidate prompt fields already applied) from a worker
-    thread by submitting to the MAIN loop, then poll to a terminal state.
+    """Execute a crew (candidate prompt fields already applied) with these input
+    values, from a worker thread by submitting to the MAIN loop, then poll to a
+    terminal state.
     Returns the final result text, or '' on failure/timeout (scored 0)."""
 
     async def _run() -> str:
@@ -46,7 +48,7 @@ def _sync_run_crew(
             CrewConfig(
                 agents_yaml=agents_yaml,
                 tasks_yaml=tasks_yaml,
-                inputs={},
+                inputs=dict(inputs or {}),
                 model=model,
                 execution_type="crew",
             ),

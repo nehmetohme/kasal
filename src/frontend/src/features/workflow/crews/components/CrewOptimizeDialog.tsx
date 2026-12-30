@@ -4,6 +4,7 @@ import AutoFixHighIcon from '@mui/icons-material/AutoFixHigh';
 import CloseIcon from '@mui/icons-material/Close';
 import CrewOptimizeFrame from './CrewOptimizeFrame';
 import { useBuiltinJudges } from '../hooks/useBuiltinJudges';
+import { useCrewInputs } from '../hooks/useCrewInputs';
 import { useCrewLabels } from '../hooks/useCrewLabels';
 import DeleteJudgeDialog from './CrewOptimizeDialog/DeleteJudgeDialog';
 import EditJudgeDialog from './CrewOptimizeDialog/EditJudgeDialog';
@@ -47,6 +48,7 @@ const CrewOptimizeDialog: React.FC<CrewOptimizeDialogProps> = ({
   const [budget, setBudget] = useState(10);
   const [guidance, setGuidance] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const inputs = useCrewInputs(open, crewId);
   // MLflow built-in judges picked for the next run.
   const labels = useCrewLabels(open, crewId);
   const builtin = useBuiltinJudges(open, labels.present);
@@ -111,12 +113,13 @@ const CrewOptimizeDialog: React.FC<CrewOptimizeDialogProps> = ({
           config={config}
           judges={judges}
           editor={editor}
+          inputs={inputs}
           labels={labels}
           builtin={builtin}
           starting={runs.starting}
           hasActiveRun={hasActiveRun}
           onStart={() =>
-            runs.start({ model, judgeModel: runJudgeModel, guidance, budget, builtin, labels })
+            runs.start({ model, judgeModel: runJudgeModel, guidance, budget, builtin, labels, inputs })
           }
         />
         <RunsSection optimize={runs} />

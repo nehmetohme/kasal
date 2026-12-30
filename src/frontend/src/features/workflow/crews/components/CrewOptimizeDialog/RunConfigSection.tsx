@@ -1,8 +1,10 @@
 import React from 'react';
 import { Box } from '@mui/material';
 import JudgePicker from '../JudgePicker';
+import CrewInputsFields from '../CrewInputsFields';
 import CrewLabelsFields from '../CrewLabelsFields';
 import type { BuiltinJudgesState } from '../../hooks/useBuiltinJudges';
+import type { CrewInputsState } from '../../hooks/useCrewInputs';
 import type { CrewLabelsState } from '../../hooks/useCrewLabels';
 import AlignmentAlerts from './AlignmentAlerts';
 import JudgeCriteriaForm from './JudgeCriteriaForm';
@@ -20,6 +22,7 @@ interface RunConfigSectionProps {
   config: RunConfigValues;
   judges: CrewJudges;
   editor: JudgeEditor;
+  inputs: CrewInputsState;
   labels: CrewLabelsState;
   builtin: BuiltinJudgesState;
   starting: boolean;
@@ -37,6 +40,7 @@ const RunConfigSection: React.FC<RunConfigSectionProps> = ({
   config,
   judges,
   editor,
+  inputs,
   labels,
   builtin,
   starting,
@@ -44,6 +48,7 @@ const RunConfigSection: React.FC<RunConfigSectionProps> = ({
   onStart,
 }) => (
   <Box>
+    <CrewInputsFields inputs={inputs} />
     <RunConfigFields
       embedded={embedded}
       optimizerLabelId={optimizerLabelId}
@@ -84,6 +89,7 @@ const RunConfigSection: React.FC<RunConfigSectionProps> = ({
       hasActiveRun={hasActiveRun}
       crewId={crewId}
       budget={config.budget}
+      inputs={inputs}
       judgeRegistry={judges.judgeRegistry}
       onStart={onStart}
     />

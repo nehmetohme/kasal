@@ -41,6 +41,7 @@ class CrewOptimizationArgs(TypedDict):
     builtin_judges: NotRequired[Sequence[str]]
     label_expectations: NotRequired[Optional[Dict[str, object]]]
     human_requirements: NotRequired[Sequence[str]]
+    inputs: NotRequired[Dict[str, object]]
 
 
 @dataclass
@@ -54,6 +55,8 @@ class CrewOptimizationJob:
     ``human_requirements`` (deduplicated review notes) and
     ``label_expectations`` (the user's confirmed labels) were read by the
     async caller (``labels.operations``) on either backend.
+
+    ``inputs`` are the values every test run fills the crew's placeholders with.
     """
 
     loop: asyncio.AbstractEventLoop
@@ -78,6 +81,7 @@ class CrewOptimizationJob:
     builtin_judges: Sequence[str] = ()
     label_expectations: Optional[Dict[str, object]] = None
     human_requirements: Sequence[str] = ()
+    inputs: Dict[str, object] = field(default_factory=dict)
     user_token: Optional[str] = field(init=False, default=None)
     group_id: Optional[str] = field(init=False, default=None)
 

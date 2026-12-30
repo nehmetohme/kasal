@@ -95,6 +95,16 @@ class CrewLabelsInfo(BaseModel):
     )
 
 
+class CrewInputsInfo(BaseModel):
+    """The values a crew needs before its prompts can be optimized."""
+
+    inputs: List[str] = Field(
+        ...,
+        description="The {placeholder} names in the crew's agents, tasks and "
+        "tool settings, in the order they appear",
+    )
+
+
 class CrewOptimizationRequest(BaseModel):
     """Request to GEPA-optimize a saved crew's prompt fields.
 
@@ -104,6 +114,12 @@ class CrewOptimizationRequest(BaseModel):
     """
 
     crew_id: str = Field(..., description="The saved crew to optimize")
+    inputs: Dict[str, object] = Field(
+        default_factory=dict,
+        description="Values for the crew's {placeholders}, used by every test "
+        "run (see GET /prompt-optimization/crew-inputs/{crew_id}). A crew that "
+        "needs a value missing here is refused.",
+    )
     model: Optional[str] = Field(
         None, description="Model the crew executes with during evaluation"
     )

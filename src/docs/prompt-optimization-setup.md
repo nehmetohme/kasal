@@ -239,6 +239,22 @@ model routing. The model is the evaluation judge in **Configuration → MLflow**
 default model. If that is not a model Kasal knows, the run skips its judges
 with a warning in the log, and still logs its dataset and baseline metrics.
 
+## Input values
+
+A crew's prompts can hold `{placeholders}`, such as `Write about {topic}`, that
+each run fills in. The **Optimize crew** dialog asks for a value for each one,
+including those in the crew's tool settings, and every evaluation runs the crew
+with these values. **Start optimization** stays off until all are filled in.
+
+The rewritten prompts keep the placeholders, so the crew still takes the same
+values after you apply them. A rewrite that drops one, writes a value in its
+place or adds a new one is thrown away without running the crew.
+
+Over the API, send the values as `inputs` with
+`POST /prompt-optimization/optimize-crew`. A missing or blank value is a `400`
+that names it, and nothing is started or saved.
+`GET /prompt-optimization/crew-inputs/{crew_id}` lists the names a crew needs.
+
 ## Aligning judges to your grades (MemAlign)
 
 Kasal's LLM judges score every candidate prompt set GEPA tries. A judge is

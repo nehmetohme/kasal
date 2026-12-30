@@ -46,6 +46,7 @@ vi.mock('../../../../api/config/PromptOptimizationService', () => ({
     judgeRegistryInfo: vi.fn(),
     listBuiltinJudges: vi.fn(),
     getCrewLabels: vi.fn(),
+    getCrewInputs: vi.fn(),
     startCrewOptimization: vi.fn(),
     cancelRun: vi.fn(),
     applyRun: vi.fn(),
@@ -170,6 +171,7 @@ beforeEach(() => {
   getEnabledModels.mockResolvedValue({ 'qwen-30b': {} });
   service.listBuiltinJudges.mockResolvedValue(BUILTINS);
   service.getCrewLabels.mockResolvedValue({ labels: null, suggestions: [], has_review_notes: false });
+  service.getCrewInputs.mockResolvedValue({ inputs: [] });
 });
 
 describe('Optimization setup', () => {

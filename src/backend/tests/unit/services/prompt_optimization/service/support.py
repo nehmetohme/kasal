@@ -518,12 +518,13 @@ class CrewOptimizationHarness:
         max_metric_calls=10,
         on_candidate=None,
         samples_env=None,
+        inputs=None,
     ):
         """Run the body while a fake optimizer walks `docs` as GEPA candidates."""
         baseline_doc, keys, agents_yaml, tasks_yaml = crew_fixture()
         calls = []
         replies = list(judge_replies or [])
-        executions = {"n": 0, "payloads": []}
+        executions = {"n": 0, "payloads": [], "inputs": []}
         scored = []
 
         run_state_mod._RUNS[self.RUN_ID] = {
@@ -544,6 +545,7 @@ class CrewOptimizationHarness:
         def fake_run_crew(loop, agents_yaml, tasks_yaml, model, timeout, **kwargs):
             executions["n"] += 1
             executions["payloads"].append((agents_yaml, tasks_yaml))
+            executions["inputs"].append(kwargs.get("inputs"))
             return (
                 f"Deliverable number {executions['n']} — a long enough answer "
                 f"to clear the fifty character format floor."
@@ -598,6 +600,7 @@ class CrewOptimizationHarness:
                 cancel_run_id=self.RUN_ID,
                 group_context=None,
                 judge_samples=(int(samples_env) if samples_env is not None else None),
+                **({} if inputs is None else {"inputs": inputs}),
             )
         return SimpleNamespace(
             result=result,

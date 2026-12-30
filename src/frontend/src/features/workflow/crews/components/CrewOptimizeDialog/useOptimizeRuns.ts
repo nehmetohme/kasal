@@ -5,6 +5,7 @@ import {
   PromptOptimizationService,
 } from '../../../../../api/config/PromptOptimizationService';
 import type { BuiltinJudgesState } from '../../hooks/useBuiltinJudges';
+import type { CrewInputsState } from '../../hooks/useCrewInputs';
 import type { CrewLabelsState } from '../../hooks/useCrewLabels';
 import { errorDetail, SetError } from './optimizeHelpers';
 
@@ -15,6 +16,7 @@ export interface StartRunInputs {
   budget: number;
   builtin: BuiltinJudgesState;
   labels: CrewLabelsState;
+  inputs: CrewInputsState;
 }
 
 interface UseOptimizeRunsOptions {
@@ -59,21 +61,22 @@ export const useOptimizeRuns = ({ crewId, setError }: UseOptimizeRunsOptions) =>
     }
   }, [crewId, setError]);
 
-  const start = async (inputs: StartRunInputs) => {
+  const start = async (run: StartRunInputs) => {
     if (!crewId) return;
     setStarting(true);
     setError(null);
     try {
       const started = await PromptOptimizationService.startCrewOptimization({
         crew_id: crewId,
-        model: inputs.model || undefined,
-        judge_model: inputs.judgeModel || undefined,
-        guidance: inputs.guidance || undefined,
-        max_metric_calls: inputs.budget,
-        builtin_judges: inputs.builtin.selected.length ? inputs.builtin.selected : undefined,
-        labels: inputs.labels.payload(),
+        model: run.model || undefined,
+        judge_model: run.judgeModel || undefined,
+        guidance: run.guidance || undefined,
+        max_metric_calls: run.budget,
+        builtin_judges: run.builtin.selected.length ? run.builtin.selected : undefined,
+        labels: run.labels.payload(),
+        inputs: run.inputs.payload(),
       });
-      inputs.labels.setSkipped(started.skipped_judges || []);
+      run.labels.setSkipped(started.skipped_judges || []);
       setExpandedRun(started.run_id);
       await refreshRuns();
     } catch (e: unknown) {

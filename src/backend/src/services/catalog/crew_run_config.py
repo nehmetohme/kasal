@@ -139,6 +139,18 @@ def engine_inputs_in(inputs: Optional[Mapping[str, object]]) -> List[str]:
     return sorted(key for key in inputs or {} if key in ENGINE_INPUT_KEYS)
 
 
+def refuse_engine_inputs(inputs: Optional[Mapping[str, object]]) -> None:
+    """Raise ``EngineInputsRefused`` when ``inputs`` names an engine setting."""
+    reserved = engine_inputs_in(inputs)
+    if reserved:
+        raise EngineInputsRefused(
+            f"These inputs are engine settings, not values for the crew's "
+            f"placeholders, and cannot be sent with a run: "
+            f"{', '.join(reserved)}. A saved crew runs with the settings "
+            "saved on it; change them on the crew and save it."
+        )
+
+
 def without_engine_inputs(inputs: Optional[Mapping[str, object]]) -> Dict[str, object]:
     """A copy of ``inputs`` holding only values for the crew's placeholders.
 
@@ -176,14 +188,7 @@ async def saved_crew_run_config(
             a row the workspace cannot read, or two rows sharing a name).
     """
     caller_inputs = dict(inputs or {})
-    reserved = engine_inputs_in(caller_inputs)
-    if reserved:
-        raise EngineInputsRefused(
-            f"These inputs are engine settings, not values for the crew's "
-            f"placeholders, and cannot be sent with a run: "
-            f"{', '.join(reserved)}. A saved crew runs with the settings "
-            "saved on it; change them on the crew and save it."
-        )
+    refuse_engine_inputs(caller_inputs)
 
     crew = await crew_for_run(CrewService(session), crew_id, group_context, logger)
     if crew is None:

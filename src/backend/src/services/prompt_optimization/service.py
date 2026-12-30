@@ -43,8 +43,9 @@ from src.models.log import LLMLog
 from src.repositories.prompt_optimization_run_repository import (
     PromptOptimizationRunRepository,
 )
-from src.schemas.prompt_optimization import PromptOptimizationRequest
+from src.schemas.prompt_optimization import CrewInputsInfo, PromptOptimizationRequest
 from src.services.catalog.templates import TemplateService
+from src.services.mlflow.run_links import filled_for_judge
 from src.services.prompt_optimization import (
     CrewRunnerMixin,
     JudgeAlignmentMixin,
@@ -58,6 +59,7 @@ from src.services.prompt_optimization.config import (
     MIN_EXAMPLES,
     TEMPLATE_TASKS,
 )
+from src.services.prompt_optimization.crew_inputs import load_saved_crew
 
 # Extracted modules, re-exported so this module stays the single import point
 # for the whole optimization surface — callers and tests keep using
@@ -553,6 +555,17 @@ class PromptOptimizationService(
 
     # ----------------------------------------------------------- crew (GEPA)
 
+    async def get_crew_inputs(
+        self, crew_id: str, group_context: Optional[GroupContext] = None
+    ) -> CrewInputsInfo:
+        """The values the crew needs before its prompts can be optimized.
+
+        Raises:
+            ValueError: no such crew in the caller's workspace.
+        """
+        saved = await load_saved_crew(self.session, crew_id, group_context)
+        return CrewInputsInfo(inputs=saved.needed_inputs())
+
     async def start_crew_optimization(
         self, request: Any, group_context: Optional[GroupContext] = None
     ) -> Dict[str, Any]:
@@ -560,44 +573,9 @@ class PromptOptimizationService(
         the evaluation: every metric call runs the crew (tools included) and a
         judge scores the final deliverable. Expensive by design — the budget is
         the number of crew executions."""
-        from src.services.catalog.agents import AgentService
-        from src.services.catalog.crews import CrewService
-        from src.services.catalog.tasks import TaskService
-
-        # The crews PK is a UUID column — normalize the string id and treat any
-        # malformed value the same as not-found (clean 400, not a 500).
-        try:
-            crew_key = uuid.UUID(str(request.crew_id))
-        except (ValueError, AttributeError) as exc:
-            raise ValueError(f"Crew '{request.crew_id}' not found") from exc
-        # Crews are CrewService's domain. get_by_group takes a GroupContext, so the
-        # group check lives in the owning service rather than here.
-        crew = await CrewService(self.session).get_by_group(crew_key, group_context)
-        if crew is None:
-            raise ValueError(f"Crew '{request.crew_id}' not found")
-
-        # Through the owning services: agents and tasks are catalog's domain, and
-        # their group check matches the one applied to the crew above.
-        agent_service = AgentService(self.session)
-        task_service = TaskService(self.session)
-        agents = [
-            a
-            for a in [
-                await agent_service.get_with_group_check(i, group_context)
-                for i in (crew.agent_ids or [])
-            ]
-            if a
-        ]
-        tasks = [
-            t
-            for t in [
-                await task_service.get_with_group_check(i, group_context)
-                for i in (crew.task_ids or [])
-            ]
-            if t
-        ]
-        if not agents or not tasks:
-            raise ValueError("Crew has no agent/task records to optimize")
+        saved = await load_saved_crew(self.session, request.crew_id, group_context)
+        crew, agents, tasks = saved.crew, saved.agents, saved.tasks
+        inputs = saved.checked_inputs(request.inputs)
 
         baseline_doc, field_keys = _serialize_crew_doc(agents, tasks)
         baseline_fields = _parse_crew_doc(baseline_doc) or {}
@@ -637,9 +615,11 @@ class PromptOptimizationService(
             agents_yaml[str(a.name)]["_field_prefix"] = f"agent.{a.id}"
 
         objective = f"Crew '{crew.name}': " + "; ".join(
-            (t.description or "")[:120] for t in tasks
+            filled_for_judge(t.description, inputs)[:120] for t in tasks
         )
-        rubric = "\n".join(f"- {t.name}: {t.expected_output}" for t in tasks)
+        rubric = "\n".join(
+            f"- {t.name}: {filled_for_judge(t.expected_output, inputs)}" for t in tasks
+        )
         if request.guidance:
             rubric += f"\nAdditional guidance: {request.guidance}"
 
@@ -741,6 +721,7 @@ class PromptOptimizationService(
                 builtin_judges=prepared.judge_ids,
                 label_expectations=prepared.expectations,
                 human_requirements=prepared.human_requirements,
+                inputs=inputs,
             )
             # Spawned mid-request but outlives it: routed_scoped_session routes a
             # fresh session for this child task (different current_task()).

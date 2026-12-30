@@ -17,6 +17,7 @@ from src.dependencies.providers import GroupContextDep, SessionDep
 from src.schemas.prompt_optimization import (
     BuiltinJudgeInfo,
     BuiltinJudgeList,
+    CrewInputsInfo,
     CrewLabelsInfo,
     CrewOptimizationRequest,
     PromptOptimizationApplyResponse,
@@ -120,6 +121,20 @@ async def list_crew_evals(
     they can be graded in-app. Empty when local MLflow mode is not enabled."""
     service = PromptOptimizationService(session)
     return {"evals": await service.list_crew_evals(crew_id, group_context)}
+
+
+@router.get("/crew-inputs/{crew_id}", response_model=CrewInputsInfo)
+async def get_crew_inputs(
+    crew_id: str, group_context: GroupContextDep, session: SessionDep
+) -> CrewInputsInfo:
+    """The values a crew needs: the {placeholders} in its agents, tasks and
+    tool settings. Starting an optimization without one of them is refused."""
+    try:
+        return await PromptOptimizationService(session).get_crew_inputs(
+            crew_id, group_context
+        )
+    except ValueError as e:
+        raise NotFoundError(str(e)) from e
 
 
 @router.get("/crew-labels/{crew_id}", response_model=CrewLabelsInfo)

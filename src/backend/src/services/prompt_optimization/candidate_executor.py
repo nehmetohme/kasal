@@ -11,8 +11,18 @@ import copy
 import hashlib
 import logging
 import threading
-from typing import TYPE_CHECKING, Callable, Dict, MutableMapping, Protocol, Tuple
+from typing import (
+    TYPE_CHECKING,
+    Callable,
+    Dict,
+    MutableMapping,
+    Optional,
+    Protocol,
+    Set,
+    Tuple,
+)
 
+from src.services.execution.runtime.placeholders import placeholder_names
 from src.services.prompt_optimization.gepa import candidate_run
 from src.services.prompt_optimization.gepa.crew_doc import _parse_crew_doc
 from src.services.prompt_optimization.gepa.crew_job import CrewOptimizationJob
@@ -38,6 +48,11 @@ def _executions_used(run_entry: MutableMapping[str, object]) -> int:
     """How many crew executions this run has spent so far."""
     used = run_entry.get("executions_used", 0)
     return used if isinstance(used, int) else 0
+
+
+def _placeholders(fields: Optional[Dict[str, str]]) -> Set[str]:
+    """The ``{placeholder}`` names a crew document uses."""
+    return set(placeholder_names(*(fields or {}).values()))
 
 
 #: The crew-doc fields a candidate document may rewrite on each agent/task.
@@ -91,6 +106,7 @@ class _CandidateExecutor:
         self._prompt_uri = prompt_uri
         self._log_eval_trace = log_eval_trace
         self._expected_keys = set(job.field_keys)
+        self._placeholders = _placeholders(_parse_crew_doc(job.baseline_doc))
         self._deliverable_cache: Dict[str, str] = {}
         # Serializes check-then-execute: mlflow's eval harness runs batch records
         # through a thread pool, and concurrent calls for the SAME candidate all
@@ -141,6 +157,11 @@ class _CandidateExecutor:
         # Malformed candidates never execute — free rejection.
         if fields is None or set(fields) != self._expected_keys:
             return ""
+        # Nor does one that takes other values than the crew does: applied, it
+        # would ignore what the user gives it, or ask for something new.
+        if _placeholders(fields) != self._placeholders:
+            logger.info("Skipped a rewrite that changed the crew's placeholders")
+            return ""
         if run_entry:
             run_entry["executions_used"] = _executions_used(run_entry) + 1
         agents_over, tasks_over = _apply_fields(job.agents_yaml, job.tasks_yaml, fields)
@@ -152,6 +173,7 @@ class _CandidateExecutor:
             timeout=job.execution_timeout,
             group_context=job.group_context,
             user_token=job.user_token,
+            inputs=job.inputs,
         )
         self._deliverable_cache[doc_key] = deliverable
         if run_entry:

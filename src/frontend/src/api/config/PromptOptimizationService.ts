@@ -125,8 +125,16 @@ export interface CrewLabelsInfo {
   has_review_notes: boolean;
 }
 
+/** The values a crew needs before its prompts can be optimized. */
+export interface CrewInputsInfo {
+  /** The {placeholder} names in its agents, tasks and tool settings. */
+  inputs: string[];
+}
+
 export interface CrewOptimizationRequest {
   crew_id: string;
+  /** Values for the crew's {placeholders}, used by every test run. */
+  inputs?: Record<string, unknown>;
   model?: string;
   judge_model?: string;
   reflection_model?: string;
@@ -184,6 +192,14 @@ export class PromptOptimizationService {
   static async getRun(runId: string): Promise<PromptOptimizationRun> {
     const response = await apiClient.get<PromptOptimizationRun>(
       `/prompt-optimization/runs/${runId}`,
+    );
+    return response.data;
+  }
+
+  /** The values the crew needs; starting without one of them is refused. */
+  static async getCrewInputs(crewId: string): Promise<CrewInputsInfo> {
+    const response = await apiClient.get<CrewInputsInfo>(
+      `/prompt-optimization/crew-inputs/${crewId}`,
     );
     return response.data;
   }
