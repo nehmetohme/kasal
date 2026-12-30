@@ -15,8 +15,10 @@ from contextlib import contextmanager
 from typing import TYPE_CHECKING, Dict, Iterator, List, Optional, Sequence
 
 from src.core.logger import LoggerManager
+from src.services.mlflow.local import ensure_experiment
 from src.services.mlflow.mlflow_parent_setup import release_process_binding
 from src.services.mlflow.trace_context import traces_stored_at
+from src.services.mlflow.tracking_server import DATABRICKS
 
 if TYPE_CHECKING:
     from mlflow import ActiveRun
@@ -27,11 +29,16 @@ logger = LoggerManager.get_instance().system
 _opening = threading.Lock()
 
 
-def create_experiment(name: str, group_id: Optional[str]) -> None:
-    """Create ``group_id``'s experiment unless it is there."""
+def create_experiment(
+    name: str, group_id: Optional[str], tracking_uri: str = DATABRICKS
+) -> None:
+    """Create ``group_id``'s experiment unless it is there. On a server of one's
+    own, one that was deleted in MLflow comes back, as it does for a trace."""
     import mlflow
 
     with _opening:
+        if tracking_uri != DATABRICKS:
+            ensure_experiment(tracking_uri, name)
         release_process_binding(group_id)
         mlflow.set_experiment(name)
 

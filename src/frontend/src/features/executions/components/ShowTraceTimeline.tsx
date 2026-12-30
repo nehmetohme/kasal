@@ -18,7 +18,9 @@ import PreviewIcon from '@mui/icons-material/Preview';
 import TimelineIcon from '@mui/icons-material/Timeline';
 import TerminalIcon from '@mui/icons-material/Terminal';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
+import { toast } from 'react-hot-toast';
 import { ShowTraceProps } from '../../../types/execution/trace';
+import type { MLflowEvaluation } from '../../../types/config/mlflow';
 
 import apiClient from '../../../shared/api/client';
 import { useUserPreferencesStore } from '../../../store/userPreferencesStore';
@@ -28,6 +30,8 @@ import { executionLogService, LogEntry } from '../../../api/execution/ExecutionL
 import { useRunResult } from '../../../hooks/global/useExecutionResult';
 import { useTraceData } from '../trace/hooks/useTraceData';
 import TraceTimelineContent from './TraceTimelineContent';
+
+const NO_EVALUATION_PAGE = 'The evaluation was started, but its page could not be found.';
 
 const ShowTraceTimeline: React.FC<ShowTraceProps> = ({
   open,
@@ -229,12 +233,17 @@ const ShowTraceTimeline: React.FC<ShowTraceProps> = ({
 
     setIsEvaluationRunning(true);
     try {
-      const ev = await apiClient.post('/mlflow/evaluate', { job_id: run.job_id });
-      const evalRunId = ev?.data?.run_id as string | undefined;
-      const experimentId = ev?.data?.experiment_id as string | undefined;
-
+      const { data: evaluation } = await apiClient.post<MLflowEvaluation>(
+        '/mlflow/evaluate',
+        { job_id: run.job_id },
+      );
+      if (evaluation.url) {
+        window.open(evaluation.url, '_blank', 'noopener');
+        return;
+      }
+      const { run_id: evalRunId, experiment_id: experimentId } = evaluation;
       if (!evalRunId || !experimentId) {
-        console.error('Evaluation did not return run_id/experiment_id', ev?.data);
+        toast.error(NO_EVALUATION_PAGE);
         return;
       }
 
@@ -258,7 +267,10 @@ const ShowTraceTimeline: React.FC<ShowTraceProps> = ({
           } catch { console.warn('Unable to determine Databricks workspace URL'); }
         }
       }
-      if (!workspaceUrl) return;
+      if (!workspaceUrl) {
+        toast.error(NO_EVALUATION_PAGE);
+        return;
+      }
       if (workspaceUrl.endsWith('/')) workspaceUrl = workspaceUrl.slice(0, -1);
       if (!workspaceUrl.startsWith('http')) workspaceUrl = `https://${workspaceUrl}`;
 
@@ -266,7 +278,8 @@ const ShowTraceTimeline: React.FC<ShowTraceProps> = ({
       const url = `${workspaceUrl}/ml/experiments/${encodeURIComponent(experimentId)}/runs/${encodeURIComponent(evalRunId)}${o}`;
       window.open(url, '_blank', 'noopener');
     } catch (e) {
-      console.error('Failed to trigger evaluation:', e);
+      const detail = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+      toast.error(typeof detail === 'string' ? detail : 'The evaluation could not be started.');
     } finally {
       setIsEvaluationRunning(false);
     }

@@ -251,6 +251,11 @@ def traces_url(
     return url
 
 
+def run_url(base_uri: str, experiment_id: str, run_id: str) -> str:
+    """A deep link to a run in an OSS MLflow UI."""
+    return f"{base_uri.rstrip('/')}/#/experiments/{experiment_id}/runs/{run_id}"
+
+
 def prompt_url(base_uri: str, prompt_name: str) -> str:
     """A deep link to a prompt in an OSS MLflow UI (``/#/prompts/<name>``).
 

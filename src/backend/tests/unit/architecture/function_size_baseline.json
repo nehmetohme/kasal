@@ -16,6 +16,6 @@
   "src/backend/src/services/knowledge/embedding_service.py::KnowledgeEmbeddingService.embed_file": 214,
   "src/backend/src/services/knowledge/search_service.py::KnowledgeSearchService.search": 269,
   "src/backend/src/services/mlflow/mlflow_setup.py::configure_mlflow_in_subprocess": 225,
-  "src/backend/src/services/prompt_optimization/template_runner.py::TemplateRunnerMixin._execute_optimization_sync": 258,
+  "src/backend/src/services/prompt_optimization/template_runner.py::TemplateRunnerMixin._execute_optimization_sync": 248,
   "src/backend/src/services/tools/genie_space_generator_tool.py::GenieSpaceGeneratorTool._run": 311
 }

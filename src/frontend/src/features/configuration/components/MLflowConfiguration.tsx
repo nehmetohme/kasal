@@ -312,7 +312,7 @@ const MLflowConfiguration: React.FC = () => {
 
       {backend.kind === 'local' && (
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
-          Databricks is not configured, so traces go to your local MLflow server.
+          Databricks is not configured, so traces and evaluations go to your local MLflow server.
           Configure a Databricks workspace to send them there instead.
         </Typography>
       )}

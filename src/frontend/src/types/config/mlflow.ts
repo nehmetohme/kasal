@@ -32,6 +32,14 @@ export interface MLflowSettings {
   available?: MLflowBackend[];
 }
 
+/** A started evaluation (``MLflowEvaluateResponse`` in the backend). */
+export interface MLflowEvaluation {
+  experiment_id?: string | null;
+  run_id?: string | null;
+  experiment_name?: string | null;
+  // Its page on the teamspace's own MLflow server; empty for one on Databricks.
+  url?: string | null;
+}
 
 /** A partial update. For the Advanced fields, null resets to the default. */
 export type MLflowSettingsPatch = Partial<

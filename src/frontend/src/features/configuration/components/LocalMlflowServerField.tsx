@@ -52,7 +52,7 @@ const LocalMlflowServerField: React.FC<Props> = ({ value, saving, onSave }) => {
         error={invalid}
         helperText={
           problem
-            ?? 'For development: traces, judges and prompt optimization use this server when no Databricks workspace is configured.'
+            ?? 'For development: traces, evaluations, judges and prompt optimization use this server when no Databricks workspace is configured.'
         }
         inputProps={{ 'aria-label': 'Local MLflow server' }}
         sx={{ flex: 1, maxWidth: 460 }}

@@ -30,6 +30,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any, Iterator, Optional
 
+from src.services.mlflow.tracking_server import DATABRICKS, tracking_server
+
 logger = logging.getLogger(__name__)
 
 
@@ -154,7 +156,6 @@ def mlflow_session(backend: MLflowBackend) -> Iterator[None]:
 
     from src.services.mlflow.sp_auth import single_auth_env
 
-    prev_uri = mlflow.get_tracking_uri()
     # On databricks, authenticate with the SP-derived bearer token as the SINGLE
     # method — otherwise the SDK errors "more than one authorization method
     # configured: oauth and pat" and MLflow falls back to legacy auth, so the
@@ -172,8 +173,10 @@ def mlflow_session(backend: MLflowBackend) -> Iterator[None]:
         prev_wh = os.environ.get("MLFLOW_TRACING_SQL_WAREHOUSE_ID")
         if backend.warehouse_id:
             os.environ["MLFLOW_TRACING_SQL_WAREHOUSE_ID"] = str(backend.warehouse_id)
-        with single_auth_env(host=backend.auth.workspace_url, token=backend.auth.token):
-            mlflow.set_tracking_uri("databricks")
+        with (
+            tracking_server(DATABRICKS),
+            single_auth_env(host=backend.auth.workspace_url, token=backend.auth.token),
+        ):
             try:
                 mlflow.set_experiment(backend.experiment)
             except Exception as exp_err:  # noqa: BLE001
@@ -183,7 +186,6 @@ def mlflow_session(backend: MLflowBackend) -> Iterator[None]:
             try:
                 yield
             finally:
-                mlflow.set_tracking_uri(prev_uri)
                 if prev_wh is not None:
                     os.environ["MLFLOW_TRACING_SQL_WAREHOUSE_ID"] = prev_wh
                 elif "MLFLOW_TRACING_SQL_WAREHOUSE_ID" in os.environ:
@@ -192,8 +194,7 @@ def mlflow_session(backend: MLflowBackend) -> Iterator[None]:
         # Every local backend is built with its server URL.
         if backend.uri is None:
             raise RuntimeError("local MLflow backend was built without a server URI")
-        try:
-            mlflow.set_tracking_uri(backend.uri)
+        with tracking_server(backend.uri):
             try:
                 mlflow.set_experiment(backend.experiment)
             except Exception as exp_err:  # noqa: BLE001
@@ -201,5 +202,3 @@ def mlflow_session(backend: MLflowBackend) -> Iterator[None]:
                     f"[judges] Could not pin experiment '{backend.experiment}': {exp_err}"
                 )
             yield
-        finally:
-            mlflow.set_tracking_uri(prev_uri)

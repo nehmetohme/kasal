@@ -25,6 +25,7 @@ from src.services.prompt_optimization.gepa.reflection import (
     _install_gepa_reflection_bridge,
     _make_reflection_fn,
 )
+from src.services.prompt_optimization.registry_server import on_registry_server
 from src.utils.user_context import GroupContext
 
 logger = logging.getLogger(__name__)
@@ -32,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 class TemplateRunnerMixin:
     @staticmethod
+    @on_registry_server
     def _execute_optimization_sync(
         loop: asyncio.AbstractEventLoop,
         template_name: str,
@@ -50,11 +52,6 @@ class TemplateRunnerMixin:
         user_token = (
             getattr(group_context, "access_token", None) if group_context else None
         )
-        # Quiet MLflow's background telemetry consumer — it resolves the
-        # tracking scheme over HTTP with lazy imports, one of the threads in
-        # the import-lock deadlock below. Must be set before mlflow import.
-        os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")
-
         import mlflow
         from mlflow.genai import optimize_prompts
         from mlflow.genai.optimize import GepaPromptOptimizer
@@ -107,16 +104,13 @@ class TemplateRunnerMixin:
         )
         client = mlflow.MlflowClient(registry_uri=registry_uri)
 
-        # In LOCAL mode, redirect TRACKING to the local server for the whole
-        # register→optimize span and restore after. This is not just for the
+        # In LOCAL mode, TRACKING is on the local server for the whole
+        # register→optimize span (on_registry_server). This is not just for the
         # optimizer: register_prompt itself resolves the default experiment
         # (MLFLOW_EXPERIMENT_NAME) against the TRACKING store, which is
         # globally "databricks" (main.py) and unauthenticated in local dev.
         # Side benefit: the optimization is visible in the local MLflow UI.
         local_mode = not registry_uri.startswith("databricks")
-        prev_tracking = mlflow.get_tracking_uri()
-        if local_mode:
-            mlflow.set_tracking_uri(registry_uri)
 
         # Suppress experiment resolution for the whole span: register_prompt
         # spawns an async link-prompt-to-experiment thread when
@@ -129,8 +123,6 @@ class TemplateRunnerMixin:
         }
 
         def _restore_span_env() -> None:
-            if local_mode:
-                mlflow.set_tracking_uri(prev_tracking)
             for k, old in saved_exp_env.items():
                 if old is not None:
                     os.environ[k] = old

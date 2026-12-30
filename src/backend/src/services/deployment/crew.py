@@ -31,6 +31,7 @@ from src.services.deployment.endpoints import (
     delete_endpoint_blocking,
     endpoint_status,
 )
+from src.services.mlflow.tracking_server import DATABRICKS, tracking_server
 from src.utils.user_context import GroupContext
 
 if TYPE_CHECKING:  # imported for the annotation only, no runtime cost
@@ -192,11 +193,11 @@ class CrewDeploymentService:
 
             signature = infer_signature(sample_input, sample_output)
 
-            # Set MLflow tracking
-            mlflow.set_tracking_uri("databricks")
-
             # Start MLflow run
-            with mlflow.start_run(run_name=f"crew_deployment_{crew_data['name']}"):
+            with (
+                tracking_server(DATABRICKS),
+                mlflow.start_run(run_name=f"crew_deployment_{crew_data['name']}"),
+            ):
                 # Log parameters
                 mlflow.log_param("crew_name", crew_data["name"])
                 mlflow.log_param("agents_count", len(crew_data["agents"]))

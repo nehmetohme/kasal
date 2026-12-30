@@ -27,6 +27,11 @@ import os
 import time
 from typing import Any, Optional
 
+from src.services.mlflow.tracking_server import (
+    DATABRICKS,
+    TrackingServerBusy,
+    tracking_server,
+)
 from src.utils.databricks_app import is_databricks_app
 
 logger = logging.getLogger(__name__)
@@ -164,8 +169,6 @@ def _setup_sync(
     label: str,
 ) -> object:
     """Blocking MLflow configuration — run via ``asyncio.to_thread``."""
-    import mlflow
-
     host = os.environ.get("DATABRICKS_HOST", "")
     client_id = os.environ.get("DATABRICKS_CLIENT_ID", "")
     client_secret = os.environ.get("DATABRICKS_CLIENT_SECRET", "")
@@ -228,7 +231,25 @@ def _setup_sync(
         logger.warning("[%s] SPN credential extraction failed — MLflow disabled", label)
         return False
 
-    mlflow.set_tracking_uri("databricks")
+    try:
+        with tracking_server(DATABRICKS, wait_seconds=0):
+            return _bind_experiment(
+                exp_name, uc_catalog, uc_schema, warehouse_id, label
+            )
+    except TrackingServerBusy:
+        logger.info("[%s] A job is using another MLflow server — skipping", label)
+        return False
+
+
+def _bind_experiment(
+    exp_name: str,
+    uc_catalog: Optional[str],
+    uc_schema: Optional[str],
+    warehouse_id: Optional[str],
+    label: str,
+) -> object:
+    """Point MLflow, which is on Databricks and signed in, at the experiment."""
+    import mlflow
 
     from src.services.mlflow.mlflow_setup import (
         _build_uc_trace_location,

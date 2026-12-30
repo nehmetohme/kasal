@@ -10,6 +10,7 @@ from src.services.execution.run_records import RunRecordService
 from src.services.mlflow.evaluation_trigger import trigger_run_evaluation
 from src.services.mlflow.run_links import auth_workspace, run_trace_id, trace_deeplink
 from src.services.mlflow.settings_view import settings_payload
+from src.services.mlflow.tracking_server import DATABRICKS, tracking_server
 from src.services.prompt_optimization.gepa.reflection import DEFAULT_JUDGE_SAMPLES
 from src.services.settings.models import ModelConfigService
 from src.utils.auth_context import AuthContext
@@ -747,8 +748,10 @@ def _experiment_id_by_name(auth_context: AuthContext, experiment_name: str) -> s
     try:
         # Scoped single-method auth (sp_auth; no env writes) so MLflow's SDK
         # client doesn't hit "oauth and pat".
-        with single_auth_env(host=auth_context.workspace_url, token=auth_context.token):
-            mlflow.set_tracking_uri("databricks")
+        with (
+            tracking_server(DATABRICKS),
+            single_auth_env(host=auth_context.workspace_url, token=auth_context.token),
+        ):
             exp = mlflow.get_experiment_by_name(experiment_name)
             return str(getattr(exp, "experiment_id", "")) if exp else ""
     except Exception as e:

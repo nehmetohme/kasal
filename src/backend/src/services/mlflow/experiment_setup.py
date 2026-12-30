@@ -13,6 +13,7 @@ import logging
 from typing import Any, Dict, Optional
 
 from src.services.mlflow.trace_storage import select_experiment
+from src.services.mlflow.tracking_server import DATABRICKS, tracking_server
 from src.utils.databricks_app import is_databricks_app
 
 logger = logging.getLogger(__name__)
@@ -49,9 +50,10 @@ def create_databricks_experiment(
 
     from src.services.mlflow.sp_auth import single_auth_env
 
-    with single_auth_env(host=auth_context.workspace_url, token=auth_context.token):
-        mlflow.set_tracking_uri("databricks")
-
+    with (
+        tracking_server(DATABRICKS),
+        single_auth_env(host=auth_context.workspace_url, token=auth_context.token),
+    ):
         trace_location = None
         if uc_catalog and uc_schema and warehouse_id:
             try:

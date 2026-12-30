@@ -25,6 +25,11 @@ from src.services.mlflow.evaluation_run import (
     new_evaluation_run,
     stored_rows,
 )
+from src.services.mlflow.tracking_server import (
+    DATABRICKS,
+    LONG_WAIT,
+    tracking_server,
+)
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -61,6 +66,7 @@ class MLflowEvaluationRunner:
         max_rows: int = 200,
         judge_model: Optional[str] = None,
         judge_route: Optional["JudgeRoute"] = None,
+        tracking_uri: str = DATABRICKS,
     ):
         """
         Initialize evaluation runner.
@@ -80,6 +86,7 @@ class MLflowEvaluationRunner:
             judge_model: The Kasal model key the built-in judges call through
                 LLMManager (``evaluation_judges``); None skips the judges.
             judge_route: The event loop, group and user those calls run under.
+            tracking_uri: The MLflow server the evaluation is written to.
         """
         self.exec_obj = exec_obj
         self.job_id = job_id
@@ -91,6 +98,7 @@ class MLflowEvaluationRunner:
         self.max_rows = max_rows
         self.judge_model = judge_model
         self.judge_route = judge_route
+        self.tracking_uri = tracking_uri
 
     def create_run(self, auth_ctx: Optional[Any]) -> Dict[str, Any]:
         """
@@ -102,6 +110,10 @@ class MLflowEvaluationRunner:
         Returns:
             Dict with experiment_id, experiment_name, run_id
         """
+        with tracking_server(self.tracking_uri):
+            return self._create_run(auth_ctx)
+
+    def _create_run(self, auth_ctx: Optional[object]) -> Dict[str, object]:
         import mlflow
         import pandas as pd
 
@@ -112,13 +124,11 @@ class MLflowEvaluationRunner:
             if auth_ctx:
                 self._set_environment_vars(auth_ctx)
 
-            # Ensure Databricks tracking and target experiments. The configured
-            # experiment (Configuration.tsx) is the source of truth; env/default
-            # only when the caller supplied nothing.
-            mlflow.set_tracking_uri("databricks")
+            # The configured experiment (Configuration.tsx) is the source of
+            # truth; env/default only when the caller supplied nothing.
             eval_exp_name = self._experiment()
 
-            create_experiment(eval_exp_name, self._group_id)
+            create_experiment(eval_exp_name, self._group_id, self.tracking_uri)
 
             # Discover related traces and build evaluation dataset
             related_trace_ids, records = self._discover_traces_and_build_dataset(
@@ -467,7 +477,10 @@ class MLflowEvaluationRunner:
         - Runs mlflow.genai.evaluate
         - Logs aggregated metrics
         """
-        import mlflow
+        with tracking_server(self.tracking_uri, LONG_WAIT):
+            self._complete_evaluation(run_id, auth_ctx)
+
+    def _complete_evaluation(self, run_id: str, auth_ctx: Optional[object]) -> None:
         import pandas as pd
 
         # Set up environment variables within thread context only
@@ -478,9 +491,6 @@ class MLflowEvaluationRunner:
                 self._set_environment_vars(auth_ctx)
 
             # Rebuild dataset similarly to creation step
-            mlflow.set_tracking_uri("databricks")
-
-            # Discover traces and build dataset (reuse existing logic)
             related_trace_ids, records = self._discover_traces_and_build_dataset(
                 auth_ctx
             )

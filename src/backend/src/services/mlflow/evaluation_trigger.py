@@ -10,12 +10,15 @@ background while the request returns.
 import asyncio
 from typing import TYPE_CHECKING, Dict, Optional, Protocol
 
+from src.core.exceptions import KasalError
 from src.core.logger import LoggerManager
 from src.services.execution.run_records import RunRecordService
+from src.services.mlflow import local
 from src.services.mlflow.run_links import (
     evaluation_input_text,
     evaluation_prediction_text,
 )
+from src.services.mlflow.tracking_server import DATABRICKS
 from src.services.settings.models import ModelConfigService
 from src.utils.auth_context import AuthContext
 from src.utils.user_context import GroupContext
@@ -57,6 +60,10 @@ class _EvaluationHost(Protocol):
 
     async def configured_crew_traces_experiment(self) -> str: ...
 
+    async def _configured_workspace_url(self) -> Optional[str]: ...
+
+    async def configured_local_uri(self) -> Optional[str]: ...
+
     async def advanced_settings(self) -> Dict[str, int]: ...
 
     async def _store_evaluation_run_id(
@@ -72,7 +79,8 @@ async def trigger_run_evaluation(
     - Builds a minimal evaluation dataset from the recorded execution (and traces if available)
     - Runs mlflow.genai.evaluate with the built-in judges, called through
       LLMManager under ``group_context`` (see ``evaluation_judges``)
-    - Returns the evaluation run metadata for deep-linking in the UI
+    - Returns the evaluation run metadata for deep-linking in the UI, with its
+      ``url`` when it is on the teamspace's own MLflow server
     """
     logger.info(
         "Triggering MLflow evaluation for job_id=%s, group_id=%s",
@@ -101,7 +109,12 @@ async def trigger_run_evaluation(
     configured_judge = await host.configured_judge_model()
     judge_model_route = await host._resolve_judge_model(configured_judge)
     judge_model = await resolve_judge_model(configured_judge, host.model_config_service)
-    auth_context = await evaluation_auth(host.group_id, judge_model_route)
+    tracking_uri = await evaluation_server(host)
+    auth_context = (
+        await evaluation_auth(host.group_id, judge_model_route)
+        if tracking_uri == DATABRICKS
+        else None
+    )
 
     # Create evaluation runner with extracted parameters
     from src.services.mlflow.evaluation_runner import MLflowEvaluationRunner
@@ -122,13 +135,39 @@ async def trigger_run_evaluation(
         max_rows=(await host.advanced_settings())["evaluation_max_rows"],
         judge_model=judge_model,
         judge_route=current_judge_route(group_context, host.group_id),
+        tracking_uri=tracking_uri,
     )
 
     # Create evaluation run in background thread
     info: Dict[str, object] = await asyncio.to_thread(runner.create_run, auth_context)
     _schedule_evaluation_completion(runner, info, auth_context, job_id)
     await host._store_evaluation_run_id(job_id, info)
-    return info
+    if tracking_uri == DATABRICKS:
+        return info
+    url = local.run_url(tracking_uri, str(info["experiment_id"]), str(info["run_id"]))
+    return {**info, "url": url}
+
+
+async def evaluation_server(host: _EvaluationHost) -> str:
+    """The MLflow server an evaluation is written to: the one Configuration →
+    MLflow names as in use. Databricks when a workspace is configured, else the
+    teamspace's own server.
+
+    Raises:
+        KasalError: that server does not answer (503).
+    """
+    if await host._configured_workspace_url():
+        return DATABRICKS
+    uri = await host.configured_local_uri()
+    if not uri:
+        return DATABRICKS
+    if not await asyncio.to_thread(local.is_reachable, uri):
+        raise KasalError(
+            f"No MLflow server answers at {uri}. Start it, or change it in "
+            "Configuration → MLflow.",
+            status_code=503,
+        )
+    return uri
 
 
 async def evaluation_auth(

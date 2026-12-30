@@ -65,6 +65,7 @@ from src.services.prompt_optimization.gepa.registered_judges import (
     grade_registered_judges,
 )
 from src.services.prompt_optimization.labels.review import trace_tags
+from src.services.prompt_optimization.registry_server import on_registry_server
 from src.utils.databricks_app import fallback_trace_experiment
 
 if TYPE_CHECKING:
@@ -88,6 +89,7 @@ class _TrainingSignal:
 
 class CrewRunnerMixin:
     @staticmethod
+    @on_registry_server
     def _execute_crew_optimization_sync(
         loop: asyncio.AbstractEventLoop, **options: Unpack[CrewOptimizationArgs]
     ) -> Dict[str, Any]:
@@ -96,7 +98,6 @@ class CrewRunnerMixin:
 
         ``options`` are the fields of ``CrewOptimizationJob``."""
         job = CrewOptimizationJob(loop=loop, **options)
-        os.environ.setdefault("MLFLOW_DISABLE_TELEMETRY", "true")
         import mlflow
         from mlflow.entities import Feedback
         from mlflow.genai import optimize_prompts
@@ -110,9 +111,6 @@ class CrewRunnerMixin:
         client = mlflow.MlflowClient(registry_uri=job.registry_uri)
 
         local_mode = not job.registry_uri.startswith("databricks")
-        prev_tracking = mlflow.get_tracking_uri()
-        if local_mode:
-            mlflow.set_tracking_uri(job.registry_uri)
         saved_exp_env = {
             k: os.environ.pop(k, None)
             for k in ("MLFLOW_EXPERIMENT_NAME", "MLFLOW_EXPERIMENT_ID")
@@ -175,8 +173,6 @@ class CrewRunnerMixin:
                 )
         finally:
             _GEPA_REFLECTION_STATE.reflection_fn = None
-            if local_mode:
-                mlflow.set_tracking_uri(prev_tracking)
             for k, old in saved_exp_env.items():
                 if old is not None:
                     os.environ[k] = old

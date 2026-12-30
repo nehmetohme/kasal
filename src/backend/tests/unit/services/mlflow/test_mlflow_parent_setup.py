@@ -170,6 +170,7 @@ class TestSetupSyncAuth:
         _spn_env(monkeypatch)
         monkeypatch.setenv("DATABRICKS_TOKEN", "old-pat")
         mock_mlflow = _mock_mlflow()
+        mock_mlflow.get_tracking_uri.return_value = "https://example.com"
         with patch.dict(
             sys.modules, {"mlflow": mock_mlflow, "databricks.sdk": _mock_sdk()}
         ):

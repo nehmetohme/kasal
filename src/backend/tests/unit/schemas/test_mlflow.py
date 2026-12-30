@@ -251,12 +251,16 @@ class TestMLflowEvaluateResponse:
             "experiment_id": None,
             "run_id": None,
             "experiment_name": None,
+            "url": None,
         }
 
     def test_mlflow_evaluate_response_serialization_all_fields(self):
         """Test MLflowEvaluateResponse serialization with all fields."""
         response = MLflowEvaluateResponse(
-            experiment_id="exp-123", run_id="run-456", experiment_name="test_experiment"
+            experiment_id="exp-123",
+            run_id="run-456",
+            experiment_name="test_experiment",
+            url="https://example.com/#/experiments/exp-123/runs/run-456",
         )
 
         serialized = response.model_dump()
@@ -264,6 +268,7 @@ class TestMLflowEvaluateResponse:
             "experiment_id": "exp-123",
             "run_id": "run-456",
             "experiment_name": "test_experiment",
+            "url": "https://example.com/#/experiments/exp-123/runs/run-456",
         }
 
     def test_mlflow_evaluate_response_json_serialization(self):

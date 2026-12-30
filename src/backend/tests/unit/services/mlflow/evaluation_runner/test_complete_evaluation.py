@@ -222,7 +222,6 @@ class TestCompleteEvaluation:
         import sys
 
         mock_mlflow = MagicMock()
-        mock_mlflow.set_tracking_uri.side_effect = RuntimeError("boom")
 
         with patch.dict(sys.modules, {"mlflow": mock_mlflow}):
             runner = make_runner()
@@ -238,7 +237,7 @@ class TestCompleteEvaluation:
 
             # Only the scoring step catches; a failure before it propagates,
             # and the finally block still restores the environment.
-            with pytest.raises(RuntimeError, match="boom"):
+            with pytest.raises(RuntimeError, match="discover failed"):
                 runner.complete_evaluation("run-abc", auth_ctx)
 
             runner._restore_environment_vars.assert_called_once_with(

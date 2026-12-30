@@ -142,8 +142,14 @@ delays or changes the run. If it fails, the run stays completed and the backend
 log has a warning: `Automatic evaluation of run <id> failed`. It is not retried.
 At most two evaluations are judged at the same time; the others wait.
 
-Evaluations are always written to Databricks. A local MLflow server receives
-traces but no evaluations.
+Evaluations go where the traces go: to Databricks when a workspace is configured,
+otherwise to the **Local MLflow server** from the same page. If that server is not
+running, the evaluation is refused with a message and nothing is stored.
+
+MLflow works with one server at a time in the Kasal process. When teamspaces use
+different ones, a job for the other server waits until the running evaluations and
+optimizations are done; if that takes too long, it stops with "MLflow is in use
+with another server". A chat of a teamspace on Databricks is not traced in that time.
 
 ## Verifying it works (backend log)
 
