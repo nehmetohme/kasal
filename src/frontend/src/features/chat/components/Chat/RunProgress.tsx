@@ -67,7 +67,7 @@ const RunProgress: React.FC<{
       ? liveStepLine(latestStep)
       : null;
   // Done state is always "Run activity": the container only renders for
-  // segments that HAVE trace activity (or while live, which the arms above
+  // segments that had a run or trace steps (or while live, which the arms above
   // handle), so there is no idle/no-timeline rendering to label.
   const label = stopping
     ? 'Stopping…'

@@ -243,6 +243,14 @@ const SpineRow: React.FC<{ label: string; detail?: string; at?: Date; icon: JSX.
   </div>
 );
 
+/** Whether any step of the run was a tool call, a search of the user's documents
+ *  included. Memory is read before the model is asked, so it does not count. */
+function usedATool(processed: ProcessedTraces): boolean {
+  return processed.agents.some((agent) => agent.tasks.some((task) => task.events.some(
+    ({ type }) => type.includes('tool') || type === 'knowledge_operation',
+  )));
+}
+
 export interface RunTraceTimelineProps {
   processed: ProcessedTraces | null;
   loading?: boolean;
@@ -274,6 +282,11 @@ const RunTraceTimeline: React.FC<RunTraceTimelineProps> = ({ processed, loading,
 
   return (
     <div>
+      {!live && !usedATool(processed) && (
+        <div className="text-xs py-1" style={{ color: 'var(--text-secondary)' }}>
+          No tool was used in this run.
+        </div>
+      )}
       {items.map((item, idx) => {
         switch (item.kind) {
           case 'crew-start':

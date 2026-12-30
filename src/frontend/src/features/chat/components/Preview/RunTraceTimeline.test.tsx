@@ -48,6 +48,27 @@ describe('RunTraceTimeline', () => {
     expect(onSelectEvent.mock.calls[0][0]).toMatchObject({ description: 'postgres_execute_sql (output)' });
   });
 
+  describe('when no tool was used', () => {
+    const answered = makeProcessedTraces([makeEvent({ type: 'llm', description: 'LLM Request' })]);
+
+    it('says so, next to what the model was asked and answered', () => {
+      render(<RunTraceTimeline processed={answered} />);
+      expect(screen.getByText('No tool was used in this run.')).toBeInTheDocument();
+      expect(screen.getByText('LLM Request')).toBeInTheDocument();
+    });
+
+    it('waits until the run has ended', () => {
+      render(<RunTraceTimeline processed={answered} live />);
+      expect(screen.queryByText('No tool was used in this run.')).not.toBeInTheDocument();
+    });
+
+    it.each(['tool_result', 'tool_usage', 'mcp_tool', 'tool_error', 'knowledge_operation'])(
+      'does not say it for a run with a %s step', type => {
+        render(<RunTraceTimeline processed={makeProcessedTraces([makeEvent({ type })])} />);
+        expect(screen.queryByText('No tool was used in this run.')).not.toBeInTheDocument();
+      });
+  });
+
   it('says the run is starting rather than empty while it is still live', () => {
     // An empty timeline mid-run means the first rows have not been written
     // yet — reporting "no activity" there would be wrong, not just unhelpful.

@@ -128,6 +128,36 @@ describe('ChatContainer — the run activity sits above its answer', () => {
     expect(occurrences).toBe(1);
   });
 
+  it('shows it for an answer that used no tool, so the user can see why', () => {
+    // Asked to do something, the model answered in words. No step had arrived,
+    // so the row was missing, and nothing told the user what the run had done.
+    const messages = [
+      { id: 'u1', role: 'user' as const, content: 'close the ticket' },
+      { id: 'a1', role: 'assistant' as const, content: 'Shall I proceed?', executionId: 'job-1' },
+    ];
+
+    const { container } = render(<ChatContainer {...baseProps} messages={messages} />);
+
+    const text = container.textContent || '';
+    expect(text.indexOf('Run activity')).toBeGreaterThan(text.indexOf('close the ticket'));
+    expect(text.indexOf('Run activity')).toBeLessThan(text.indexOf('Shall I proceed?'));
+    fireEvent.click(screen.getByRole('button', { name: 'Expand run activity' }));
+    expect(mockTimeline).toHaveBeenLastCalledWith('job-1', false, true);
+  });
+
+  it('gives each question its own activity', () => {
+    const messages = [
+      { id: 'u1', role: 'user' as const, content: 'first' },
+      { id: 'a1', role: 'assistant' as const, content: 'one', executionId: 'job-1' },
+      { id: 'u2', role: 'user' as const, content: 'second' },
+      { id: 'a2', role: 'assistant' as const, content: 'two', executionId: 'job-2' },
+    ];
+
+    render(<ChatContainer {...baseProps} messages={messages} />);
+
+    expect(screen.getAllByText('Run activity')).toHaveLength(2);
+  });
+
   it('does not render an activity block for a turn that had none', () => {
     const messages = [
       { id: 'u1', role: 'user' as const, content: 'hello' },

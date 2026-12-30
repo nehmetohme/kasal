@@ -483,7 +483,10 @@ const ChatContainer: React.FC<ChatContainerProps> = ({
                   if (
                     msg.role === 'user' &&
                     !placedSegs.has(s) &&
-                    ((segTraces.get(s)?.length ?? 0) > 0 || (running && s === lastSeg))
+                    // An answer with a run behind it always shows its activity.
+                    // Without a tool call no step reaches the chat, and hiding
+                    // the row then hid why nothing was opened or looked up.
+                    ((segTraces.get(s)?.length ?? 0) > 0 || segJobs.has(s) || (running && s === lastSeg))
                   ) {
                     placedSegs.add(s);
                     return (
