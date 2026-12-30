@@ -12,12 +12,12 @@ a pointer to the tool input it is in. Every other task gets the text: an agent
 without that tool has no other way to read it.
 """
 
-import re
 from collections.abc import Sequence
 from typing import Optional
 
 from src.core.logger import LoggerManager
 from src.core.text_clip import clip, fair_shares
+from src.services.execution.runtime.placeholders import placeholder_names
 from src.services.flow_builder.modules.flow_chain_inputs import tool_input_holding
 from src.services.flow_builder.modules.flow_final_answer import extract_final_answer
 
@@ -35,10 +35,6 @@ CHARS_PER_TOKEN = 3.5
 
 #: The least room given, for a model whose configured output limit leaves no input.
 MIN_BUDGET_CHARS = 8_000
-
-#: What either harness reads as a ``{placeholder}``. CrewAI's names may have
-#: hyphens, Kasal's may not, so this is the wider of the two.
-_PLACEHOLDER = re.compile(r"\{([A-Za-z_][A-Za-z0-9_\-]*)\}")
 
 
 def handoff_budget(context_window: int, max_output: int) -> int:
@@ -61,8 +57,7 @@ def literal_placeholders(outputs: Sequence[str]) -> dict[str, object]:
     it has no input for. Each name maps to itself here, so it is replaced by the
     same text. Put the flow's own inputs over these: a real value wins.
     """
-    names = {name for output in outputs for name in _PLACEHOLDER.findall(output)}
-    return {name: f"{{{name}}}" for name in sorted(names)}
+    return {name: f"{{{name}}}" for name in sorted(placeholder_names(*outputs))}
 
 
 def _held_inputs(

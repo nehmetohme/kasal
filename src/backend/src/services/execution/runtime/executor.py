@@ -34,9 +34,9 @@ from src.core.llm.transport.exceptions import (
 )
 from src.services.tools.base import BaseTool, sanitize_tool_name
 
-logger = logging.getLogger(__name__)
+from .placeholders import PLACEHOLDER
 
-_PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+logger = logging.getLogger(__name__)
 
 
 # --------------------------------------------------------------------------
@@ -157,7 +157,7 @@ def interpolate_text(text: str | None, inputs: dict[str, Any]) -> str | None:
         key = match.group(1)
         return str(inputs[key]) if key in inputs else match.group(0)
 
-    return _PLACEHOLDER_RE.sub(replace, text)
+    return PLACEHOLDER.sub(replace, text)
 
 
 def tool_schema(tool: BaseTool) -> dict[str, Any]:

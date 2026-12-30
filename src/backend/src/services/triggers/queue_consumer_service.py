@@ -363,7 +363,7 @@ class TriggerQueueConsumerService:
                 await resolver.close()
 
     # --------------------------------------------------------------- helpers
-    _PLACEHOLDER_RE = re.compile(r"\{(\w+)\}")
+    _PLACEHOLDER_RE = re.compile(r"\{([\w-]+)\}")
 
     def _inject_event_context(self, config: CrewConfig, execution_type: str) -> None:
         """Make unreferenced event inputs VISIBLE to the subscriber crew.

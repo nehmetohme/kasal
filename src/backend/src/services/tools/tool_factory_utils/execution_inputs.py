@@ -14,7 +14,7 @@ from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)
 
-_PLACEHOLDER = re.compile(r"\{(\w+)\}")
+_PLACEHOLDER = re.compile(r"\{([\w-]+)\}")
 
 # Keys of a run's ``inputs`` that are the run's own settings, not user inputs.
 # 'planning' is LEGACY-ONLY: Kasal no longer models planning, but payloads saved
