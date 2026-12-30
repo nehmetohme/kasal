@@ -121,6 +121,29 @@ Outside Databricks Apps the MLflow binding is shared by the whole server process
 A chat turn that starts while another teamspace holds it is not traced, so its trace
 never lands in another teamspace's experiment.
 
+## Evaluating finished runs
+
+A model (the evaluation judge) can score a finished run. A teamspace admin sets
+this up in **Configuration → MLflow**, with tracing on:
+
+| Switch | What it does |
+|--------|--------------|
+| **Allow evaluation of finished runs** | People can press **Run MLflow Evaluation** in a run's trace |
+| **Evaluate every finished run automatically** | Every completed run is evaluated once, without anyone asking |
+
+Both are off by default, because each evaluation costs model calls. The second
+one needs the first, and covers crews, flows and every chat answer in that
+teamspace. Failed and stopped runs are not evaluated, nor are runs that already
+have an evaluation, or the ones that create a skill or a presentation.
+
+An automatic evaluation starts after the run's result is stored, so it never
+delays or changes the run. If it fails, the run stays completed and the backend
+log has a warning: `Automatic evaluation of run <id> failed`. It is not retried.
+At most two evaluations are judged at the same time; the others wait.
+
+Evaluations are always written to Databricks. A local MLflow server receives
+traces but no evaluations.
+
 ## Verifying it works (backend log)
 
 Watch the crew/subprocess log when you run a workflow. A healthy run shows, in order:

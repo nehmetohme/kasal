@@ -32,6 +32,7 @@ from src.services.execution.finalization import (
     retry_pending_outcomes,
 )
 from src.services.execution.status import ExecutionStatusService
+from src.services.mlflow.automatic_evaluation import schedule_automatic_evaluation
 
 logger = logging.getLogger(__name__)
 
@@ -167,6 +168,7 @@ class ExecutionCleanupService:
                         f"[ZombieCleanup] Recovered stale job {job_id} → COMPLETED"
                     )
                     recovered += 1
+                    schedule_automatic_evaluation(job_id)
 
         except Exception as e:
             logger.error(f"[ZombieCleanup] Error: {e}", exc_info=True)

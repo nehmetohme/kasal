@@ -86,6 +86,18 @@ class MLflowRepository:
         await self.session.flush()
         return True
 
+    async def is_auto_evaluation_enabled(self, group_id: Optional[str] = None) -> bool:
+        cfg = await self._get(group_id)
+        return bool(cfg.auto_evaluation_enabled) if cfg else False
+
+    async def set_auto_evaluation_enabled(
+        self, enabled: bool, group_id: Optional[str] = None
+    ) -> bool:
+        cfg = await self._ensure(group_id)
+        cfg.auto_evaluation_enabled = enabled
+        await self.session.flush()
+        return True
+
     async def get_evaluation_judge_model(
         self, group_id: Optional[str] = None
     ) -> Optional[str]:

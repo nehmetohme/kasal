@@ -11,6 +11,7 @@ from src.services.mlflow import settings_view
 def _host(workspace_url=None, local_uri=None):
     repo = MagicMock()
     repo.is_evaluation_enabled = AsyncMock(return_value=True)
+    repo.is_auto_evaluation_enabled = AsyncMock(return_value=True)
     repo.get_experiment_name = AsyncMock(return_value="my-exp")
     repo.get_evaluation_judge_model = AsyncMock(return_value="judge-a")
     repo.get_local_tracking_uri = AsyncMock(return_value=local_uri)
@@ -77,6 +78,7 @@ class TestSettingsPayload:
         assert payload["resource_error"] is None
         assert payload["enabled"] is True
         assert payload["evaluation_enabled"] is True
+        assert payload["auto_evaluation_enabled"] is True
         assert payload["experiment_name"] == "my-exp"
         assert payload["evaluation_judge_model"] == "judge-a"
         assert payload["evaluation_max_rows"] == 200

@@ -33,9 +33,32 @@ describe('MLflow settings ownership', () => {
     vi.mocked(apiClient.get).mockResolvedValue({ data: { ...settings, enabled: true } });
     vi.mocked(apiClient.patch).mockResolvedValue({ data: { ...settings, enabled: true, evaluation_enabled: true } });
     render(<MLflowConfiguration />);
-    fireEvent.click(await screen.findByRole('checkbox', { name: 'Run LLM-judge evaluation on finished runs' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Allow evaluation of finished runs' }));
     await waitFor(() => expect(apiClient.patch).toHaveBeenCalledWith('/mlflow/settings', { evaluation_enabled: true }));
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Run LLM-judge evaluation on finished runs' })).toBeChecked());
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Allow evaluation of finished runs' })).toBeChecked());
+  });
+
+  it('switches automatic evaluation on by itself', async () => {
+    const ready = { ...settings, enabled: true, evaluation_enabled: true };
+    vi.mocked(apiClient.get).mockResolvedValue({ data: ready });
+    vi.mocked(apiClient.patch).mockResolvedValue({ data: { ...ready, auto_evaluation_enabled: true } });
+    render(<MLflowConfiguration />);
+    const automatic = await screen.findByRole('checkbox', { name: 'Evaluate every finished run automatically' });
+    expect(automatic).not.toBeChecked();
+    fireEvent.click(automatic);
+    await waitFor(() => expect(apiClient.patch).toHaveBeenCalledWith('/mlflow/settings', { auto_evaluation_enabled: true }));
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Evaluate every finished run automatically' })).toBeChecked());
+  });
+
+  it.each([
+    ['evaluation is off', { enabled: true, evaluation_enabled: false }],
+    ['tracing is off', { enabled: false, evaluation_enabled: true }],
+  ])('does not offer automatic evaluation while %s', async (_reason, flags) => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: { ...settings, ...flags, auto_evaluation_enabled: true } });
+    render(<MLflowConfiguration />);
+    const automatic = await screen.findByRole('checkbox', { name: 'Evaluate every finished run automatically' });
+    expect(automatic).toBeDisabled();
+    expect(automatic).not.toBeChecked();
   });
 
   it.each([
@@ -44,7 +67,7 @@ describe('MLflow settings ownership', () => {
     vi.mocked(apiClient.get).mockResolvedValue({ data: { ...settings, enabled: evaluation } });
     vi.mocked(apiClient.patch).mockRejectedValue({ response: { status } });
     render(<MLflowConfiguration />);
-    const name = evaluation ? 'Run LLM-judge evaluation on finished runs' : 'Tracing disabled';
+    const name = evaluation ? 'Allow evaluation of finished runs' : 'Tracing disabled';
     fireEvent.click(await screen.findByRole('checkbox', { name }));
     expect(await screen.findByText('Could not save MLflow settings.')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name })).not.toBeChecked();

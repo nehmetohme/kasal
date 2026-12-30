@@ -43,7 +43,10 @@ class MLflowSettings(BaseModel):
     enabled: bool
     installation_managed: bool = False
     resource_error: Optional[str] = None
+    #: Finished runs may be evaluated, one at a time by hand.
     evaluation_enabled: bool
+    #: Every completed run is evaluated once, when tracing and evaluation are on too.
+    auto_evaluation_enabled: bool = False
     experiment_name: Optional[str] = None
     #: Judge model key for evaluation and the default judge for prompt
     #: optimization; None when unset (inside Apps the installed model is used).
@@ -68,6 +71,7 @@ class MLflowSettingsUpdate(BaseModel):
 
     enabled: Optional[bool] = None
     evaluation_enabled: Optional[bool] = None
+    auto_evaluation_enabled: Optional[bool] = None
     experiment_name: Optional[str] = None
     #: An empty string clears the judge.
     evaluation_judge_model: Optional[str] = None

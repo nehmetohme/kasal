@@ -67,6 +67,7 @@ async def update_mlflow_settings(
         **await svc.update_settings(
             enabled=payload.enabled,
             evaluation_enabled=payload.evaluation_enabled,
+            auto_evaluation_enabled=payload.auto_evaluation_enabled,
             experiment_name=payload.experiment_name,
             evaluation_judge_model=payload.evaluation_judge_model,
             advanced=advanced,

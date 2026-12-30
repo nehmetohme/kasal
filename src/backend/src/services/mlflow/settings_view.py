@@ -130,6 +130,9 @@ async def settings_payload(host: _SettingsHost) -> Dict[str, object]:
         "resource_error": resource_error,
         "enabled": enabled,
         "evaluation_enabled": evaluation_enabled,
+        "auto_evaluation_enabled": await host.repo.is_auto_evaluation_enabled(
+            group_id=host.group_id
+        ),
         "experiment_name": experiment_name,
         "evaluation_judge_model": await host.repo.get_evaluation_judge_model(
             group_id=host.group_id

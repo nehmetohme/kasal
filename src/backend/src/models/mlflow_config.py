@@ -57,6 +57,12 @@ class MLflowConfig(Base):
         Boolean, default=False, nullable=False
     )
 
+    #: Evaluate every completed run without being asked. Needs ``enabled`` and
+    #: ``evaluation_enabled`` too, which on their own only allow it by hand.
+    auto_evaluation_enabled: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False
+    )
+
     #: Judge endpoint route, e.g. "databricks:/<endpoint>". Also the default
     #: judge for prompt optimization (the Optimize dialog can override it).
     evaluation_judge_model: Mapped[Optional[str]] = mapped_column(String, nullable=True)

@@ -29,6 +29,11 @@ logger = LoggerManager.get_instance().system
 #: reference to a task, so an unreferenced one can be collected mid-run.
 _PENDING_EVALUATIONS: "set[asyncio.Task[None]]" = set()
 
+#: How many evaluations judge at once. Each holds a thread of the pool the whole
+#: server shares for minutes; the others wait their turn.
+MAX_JUDGING = 2
+_judging = asyncio.Semaphore(MAX_JUDGING)
+
 
 class _EvaluationHost(Protocol):
     """What starting an evaluation reads from ``MLflowService``."""
@@ -154,6 +159,15 @@ async def evaluation_auth(
     return auth_context
 
 
+async def _complete_evaluation(
+    runner: "MLflowEvaluationRunner",
+    run_id: str,
+    auth_context: Optional[AuthContext],
+) -> None:
+    async with _judging:
+        await asyncio.to_thread(runner.complete_evaluation, run_id, auth_context)
+
+
 def _schedule_evaluation_completion(
     runner: "MLflowEvaluationRunner",
     info: Dict[str, object],
@@ -175,7 +189,7 @@ def _schedule_evaluation_completion(
         return
     try:
         task = asyncio.create_task(
-            asyncio.to_thread(runner.complete_evaluation, str(run_id), auth_context)
+            _complete_evaluation(runner, str(run_id), auth_context)
         )
     except RuntimeError as exc:  # no running loop
         logger.warning("[MLflowService] Evaluation not scheduled: %s", exc)

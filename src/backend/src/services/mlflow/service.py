@@ -85,6 +85,15 @@ class MLflowService:
     async def is_evaluation_enabled(self) -> bool:
         return await self.repo.is_evaluation_enabled(group_id=self.group_id)
 
+    async def evaluates_automatically(self) -> bool:
+        """Whether every completed run is evaluated: it is switched on, and so are
+        tracing and evaluation, without which the settings page shows it as off."""
+        return (
+            await self.is_enabled()
+            and await self.is_evaluation_enabled()
+            and await self.repo.is_auto_evaluation_enabled(group_id=self.group_id)
+        )
+
     async def set_evaluation_enabled(self, enabled: bool) -> bool:
         ok = await self.repo.set_evaluation_enabled(
             enabled=enabled, group_id=self.group_id
@@ -105,6 +114,7 @@ class MLflowService:
         self,
         enabled: Optional[bool] = None,
         evaluation_enabled: Optional[bool] = None,
+        auto_evaluation_enabled: Optional[bool] = None,
         experiment_name: Optional[str] = None,
         evaluation_judge_model: Optional[str] = None,
         advanced: Optional[Dict[str, Optional[int]]] = None,
@@ -135,6 +145,10 @@ class MLflowService:
         if evaluation_enabled is not None:
             await self.repo.set_evaluation_enabled(
                 enabled=evaluation_enabled, group_id=self.group_id
+            )
+        if auto_evaluation_enabled is not None:
+            await self.repo.set_auto_evaluation_enabled(
+                enabled=auto_evaluation_enabled, group_id=self.group_id
             )
         if experiment_name is not None:
             await self.repo.set_experiment_name(experiment_name, group_id=self.group_id)

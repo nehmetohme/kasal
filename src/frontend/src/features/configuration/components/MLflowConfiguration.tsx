@@ -174,6 +174,7 @@ const MLflowConfiguration: React.FC = () => {
 
   const { backend } = settings;
   const noBackend = backend.kind === 'none';
+  const automaticAvailable = !noBackend && settings.enabled && settings.evaluation_enabled;
   const localUnreachable = backend.kind === 'local' && backend.reachable === false;
 
   return (
@@ -379,11 +380,26 @@ const MLflowConfiguration: React.FC = () => {
             onChange={(e) => void patch({ evaluation_enabled: e.target.checked })}
           />
         }
-        label="Run LLM-judge evaluation on finished runs"
+        label="Allow evaluation of finished runs"
       />
       <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
-        A separate, more expensive opt-in than tracing: each evaluated run costs an
-        extra model call. Requires tracing to be on.
+        A model judges a finished run when someone asks for it in the run&apos;s trace.
+        Each evaluation costs extra model calls. Requires tracing to be on.
+      </Typography>
+
+      <FormControlLabel
+        control={
+          <Switch
+            checked={automaticAvailable && !!settings.auto_evaluation_enabled}
+            disabled={saving || !automaticAvailable}
+            onChange={(e) => void patch({ auto_evaluation_enabled: e.target.checked })}
+          />
+        }
+        label="Evaluate every finished run automatically"
+      />
+      <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+        Every completed run in this teamspace is judged once, including each chat
+        answer, so the cost grows with use.
       </Typography>
 
       <MLflowJudgeAndAdvanced settings={settings} saving={saving} onPatch={patch} />

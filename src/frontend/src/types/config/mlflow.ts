@@ -12,7 +12,10 @@ export interface MLflowSettings {
   installation_managed?: boolean;
   resource_error?: string | null;
   enabled: boolean;
+  // Finished runs may be evaluated, one at a time by hand.
   evaluation_enabled: boolean;
+  // Every completed run is evaluated once, when tracing and evaluation are on too.
+  auto_evaluation_enabled?: boolean;
   experiment_name?: string | null;
   // Judge model for evaluation and the default judge for prompt optimization.
   // null = not set (inside Databricks Apps the installed model is used).
@@ -32,7 +35,10 @@ export interface MLflowSettings {
 
 /** A partial update. For the Advanced fields, null resets to the default. */
 export type MLflowSettingsPatch = Partial<
-  Pick<MLflowSettings, 'enabled' | 'evaluation_enabled' | 'experiment_name'>
+  Pick<
+    MLflowSettings,
+    'enabled' | 'evaluation_enabled' | 'auto_evaluation_enabled' | 'experiment_name'
+  >
 > & {
   evaluation_judge_model?: string;
   evaluation_max_rows?: number | null;

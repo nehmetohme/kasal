@@ -56,6 +56,19 @@ async def settled_status(execution_id: str) -> str | None:
     return stored if stored in PRESERVED_STATUSES else None
 
 
+def _stored(execution_id: str, outcome: ExecutionOutcome) -> ExecutionOutcome:
+    """``outcome``, now that it is in the database.
+
+    A completed run is evaluated in the background if its teamspace wants that."""
+    if (outcome.status or "").upper() == "COMPLETED":
+        from src.services.mlflow.automatic_evaluation import (
+            schedule_automatic_evaluation,
+        )
+
+        schedule_automatic_evaluation(execution_id)
+    return outcome
+
+
 async def persist_execution_outcome(
     execution_id: str,
     outcome: ExecutionOutcome,
@@ -82,7 +95,7 @@ async def persist_execution_outcome(
             ):
                 if _pending.get(execution_id) is outcome:
                     del _pending[execution_id]
-                return replace(outcome, persisted=True)
+                return _stored(execution_id, replace(outcome, persisted=True))
             # Not written. If a settled status already holds the row, this write
             # has been superseded on purpose; that is not a failure to retry.
             settled = await settled_status(execution_id)
@@ -95,7 +108,10 @@ async def persist_execution_outcome(
                     settled,
                     outcome.status,
                 )
-                return replace(outcome, status=settled, persisted=True, superseded=True)
+                return _stored(
+                    execution_id,
+                    replace(outcome, status=settled, persisted=True, superseded=True),
+                )
         except Exception:
             logger.exception("Status persistence failed for execution %s", execution_id)
         if attempt + 1 < max_attempts:
