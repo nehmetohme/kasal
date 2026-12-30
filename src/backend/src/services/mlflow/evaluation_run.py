@@ -71,8 +71,12 @@ def stored_rows(
 ) -> List[Dict[str, object]]:
     """The rows to judge, each with the trace its scores are attached to, stored
     with ``run_id``. Call inside ``continued_evaluation_run``.
+
+    While tracing is switched off, as a chat of a teamspace without MLflow does
+    for the whole process, nothing is stored: the row is judged without.
     """
     import mlflow
+    from mlflow.entities import NoOpSpan
     from mlflow.tracking import MlflowClient
 
     stored = []
@@ -83,6 +87,9 @@ def stored_rows(
             ) as span:
                 span.set_inputs(row.get("inputs"))
                 span.set_outputs(row.get("outputs"))
+            if isinstance(span, NoOpSpan):
+                stored.append(row)
+                continue
             trace = MlflowClient().get_trace(span.trace_id, display=False, flush=True)
             row = {**row, "trace": trace}
         stored.append(row)

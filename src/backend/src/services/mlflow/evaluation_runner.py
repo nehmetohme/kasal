@@ -250,26 +250,24 @@ class MLflowEvaluationRunner:
     def _extract_records_from_traces(
         self, df: Any
     ) -> tuple[List[str], List[Dict[str, Any]]]:
-        """Extract evaluation records from trace dataframe."""
-        related_trace_ids: List[str] = []
+        """The evaluation records of this run's traces in ``df``, which holds those
+        of every run of the experiment; none when they cannot be told apart."""
         records: List[Dict[str, Any]] = []
-
-        df_sel = df
-        if "attributes" in df.columns:
-            try:
-                mask = df["attributes"].apply(
-                    lambda attrs: isinstance(attrs, dict)
-                    and (
-                        attrs.get("execution_id") == getattr(self.exec_obj, "id", None)
-                        or attrs.get("execution_id") == self.job_id
-                    )
+        if "attributes" not in df.columns:
+            return [], records
+        try:
+            mask = df["attributes"].apply(
+                lambda attrs: isinstance(attrs, dict)
+                and (
+                    attrs.get("execution_id") == getattr(self.exec_obj, "id", None)
+                    or attrs.get("execution_id") == self.job_id
                 )
-                df_sel = df.loc[mask]
-                related_trace_ids = [
-                    str(x) for x in df_sel.get("trace_id", []).tolist()
-                ]
-            except Exception as exc:
-                logger.debug("Could not collect related trace ids: %s", exc)
+            )
+            df_sel = df.loc[mask]
+            related_trace_ids = [str(x) for x in df_sel.get("trace_id", []).tolist()]
+        except Exception as exc:
+            logger.debug("Could not collect related trace ids: %s", exc)
+            return [], records
 
         # Build records from trace rows
         try:

@@ -278,3 +278,34 @@ def test_a_model_call_made_meanwhile_is_not_recorded(client):
     assert [request for _, _, request in _traces(client)] == [
         '{"query": "question of job-1"}'
     ]
+
+
+def test_a_run_without_a_trace_is_evaluated_on_its_own_answer_only(client):
+    """A chat has none, and the experiment is full of the traces of other runs."""
+    mlflow.set_experiment("experiment of team-a")
+    for number in range(3):
+        with mlflow.start_span(name=f"kasal:other-{number}") as span:
+            span.set_inputs({"request": f"question of other-{number}"})
+            span.set_outputs({"response": "answer of another run"})
+    mlflow.flush_trace_async_logging()
+
+    evaluation = _ReallyJudged("job-1", "team-a").start()
+    evaluation.finish(evaluation.judge_in_background())
+
+    judged = [row for _, run, row in _traces(client) if run == evaluation.run_id]
+    assert judged == ['{"query": "question of job-1"}']
+    metrics = client.get_run(evaluation.run_id).data.metrics
+    assert metrics["prediction_length_mean"] == len("answer of job-1")
+
+
+def test_an_answer_is_judged_while_tracing_is_switched_off(client):
+    """A chat of a teamspace without MLflow switches it off for the process."""
+    mlflow.tracing.disable()
+    try:
+        evaluation = _ReallyJudged("job-1", "team-a").start()
+        evaluation.finish(evaluation.judge_in_background())
+    finally:
+        mlflow.tracing.enable()
+
+    run = client.get_run(evaluation.run_id)
+    assert (run.info.status, run.data.params.get("judged")) == ("FINISHED", "job-1")

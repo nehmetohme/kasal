@@ -89,7 +89,7 @@ class TestExtractRecordsFromTraces:
         assert records[0]["references"] == "expected answer"
 
     def test_no_attributes_column(self):
-        """Handles dataframes without an 'attributes' column."""
+        """Without attributes nothing says whose run a trace is: none is used."""
         runner = make_runner()
         df = pd.DataFrame(
             {
@@ -101,9 +101,7 @@ class TestExtractRecordsFromTraces:
 
         trace_ids, records = runner._extract_records_from_traces(df)
 
-        # Without attributes column the filter is skipped and all rows are processed
-        assert len(records) == 1
-        assert records[0]["messages"] == "question"
+        assert (trace_ids, records) == ([], [])
 
     def test_respects_max_rows_setting(self):
         """Limits rows to the runner's max_rows (Configuration → MLflow → Advanced)."""
