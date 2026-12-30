@@ -590,6 +590,7 @@ class ToolUsageErrorEvent(ToolUsageEvent):
     """Engine replacement for crewai.events.types.tool_usage_events.ToolUsageErrorEvent"""
 
     error: Any
+    started_at: datetime | None = None
     type: Literal["tool_usage_error"] = "tool_usage_error"
 
 

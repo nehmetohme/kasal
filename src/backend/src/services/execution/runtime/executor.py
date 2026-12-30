@@ -308,7 +308,10 @@ def wrap_tool(
                         output = replaced
         except Exception as e:
             _record_tool_outcome(tool.name, failed=True, error=str(e))
-            event_bus.emit(tool, ToolUsageErrorEvent(error=str(e), **common))
+            event_bus.emit(
+                tool,
+                ToolUsageErrorEvent(error=str(e), started_at=started_at, **common),
+            )
             raise
         # A tool that RETURNS "Error: ..." has failed just as surely as one that
         # raised, and it still emits ToolUsageFinishedEvent — which is why no

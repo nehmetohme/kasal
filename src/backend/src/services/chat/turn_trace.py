@@ -19,8 +19,8 @@ Where the trace goes:
   experiment.
 
 The trace carries the root span — the prompt sent, the answer, the chat session
-— plus any span opened beneath it; the per-call LLM spans the global autolog
-used to add are gone with it.
+— and a TOOL span per tool call (``turn_trace_tools``), plus any span opened
+beneath it; the per-call LLM spans the global autolog used to add are gone.
 
 Fully best-effort: an MLflow problem falls back to a plain kickoff, and
 ``kickoff_async`` runs exactly once (a real kickoff error propagates).
@@ -29,6 +29,7 @@ Fully best-effort: an MLflow problem falls back to a plain kickoff, and
 import logging
 from typing import Optional, Protocol
 
+from src.services.chat.turn_trace_tools import tool_calls_traced
 from src.utils.databricks_app import is_databricks_app
 from src.utils.user_context import GroupContext
 
@@ -168,7 +169,8 @@ async def kickoff_with_mlflow_trace(
             set_trace_attributes(root, flow_config, logger, run_name=run_name)
         except Exception:  # noqa: BLE001 — tracing is best-effort
             logger.debug("[light_agent] trace attributes skipped", exc_info=True)
-        result = await _do()
+        with tool_calls_traced(execution_id, root):
+            result = await _do()
         try:
             outputs = extract_trace_outputs(result, logger)
             if outputs and root is not None and hasattr(root, "set_outputs"):

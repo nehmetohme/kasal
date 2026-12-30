@@ -1,0 +1,155 @@
+"""One traced chat turn: the real wrapped tool, the chat's handlers, a real store."""
+
+import asyncio
+import functools
+import importlib
+import time
+from contextlib import contextmanager
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import mlflow
+from mlflow.tracking import MlflowClient
+
+from src.core.execution_scope import execution_scope
+from src.services.chat import turn_trace
+from src.services.chat.run_handlers import BusBindings, ChatRunHandlers, RunIdentity
+from src.services.chat.service import LightAgentService
+from src.services.execution.runtime.executor import wrap_tool
+from src.services.tools.base import BaseTool
+
+# Imported before any patch: see test_turn_trace_destination.
+for _module in ("src.services.mlflow.tracing", "src.services.mlflow.mlflow_setup"):
+    importlib.import_module(_module)
+
+CALL_SECONDS = 0.05
+
+
+def workspace(group_id):
+    return SimpleNamespace(
+        primary_group_id=group_id, group_ids=[group_id], group_email=None
+    )
+
+
+class Lookup(BaseTool):
+    name: str = "crm_find_customer"
+    description: str = "Find a customer"
+
+    def _run(self, query: str = "", api_key: str = "") -> str:
+        time.sleep(CALL_SECONDS)
+        if query == "broken":
+            raise RuntimeError("the CRM is unreachable")
+        if query == "long":
+            return "x" * 50_000
+        return f"rows for {query}"
+
+
+@contextmanager
+def mlflow_store(tmp_path, monkeypatch):
+    """A temporary MLflow store; its settings are process-wide, so put back."""
+    monkeypatch.setenv("MLFLOW_ENABLE_ASYNC_TRACE_LOGGING", "false")
+    previous_uri = mlflow.get_tracking_uri()
+    previous_experiment = mlflow.tracking.fluent._active_experiment_id
+    uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", uri)
+    mlflow.set_tracking_uri(uri)
+    mlflow.set_experiment("chat-tools-test")
+    try:
+        yield uri
+    finally:
+        mlflow.set_tracking_uri(previous_uri)
+        mlflow.tracking.fluent._active_experiment_id = previous_experiment
+
+
+class ToolAgent:
+    """Calls the tool once per query, on a worker thread as both engines do."""
+
+    role = "Assistant"
+
+    def __init__(self, agent_id, *queries, meanwhile=None):
+        self.id = agent_id
+        self._queries = queries
+        self._meanwhile = meanwhile
+
+    async def kickoff_async(self, _prompt):
+        if self._meanwhile is not None:
+            await self._meanwhile()
+        call = wrap_tool(Lookup(), agent=self)
+        for query in self._queries:
+            try:
+                await asyncio.to_thread(call, query=query, api_key="s3cret-value")
+            except RuntimeError:
+                pass  # the engine hands the error to the model and goes on
+        return SimpleNamespace(raw="answer")
+
+
+def tracing_ready(ready=True):
+    """The store the test chose is ready, or not, without the MLflow setup.
+
+    For a fixture or a whole test, never for one of two turns at once: patches
+    that overlap put each other's stand-in back.
+    """
+    return patch.multiple(
+        turn_trace,
+        _tracing_ready=AsyncMock(return_value=ready),
+        _destination_is_ours=lambda _ctx: True,
+    )
+
+
+async def traced_turn(agent, execution_id, group="g1"):
+    """One turn with the chat's own handlers on the bus."""
+    turn = SimpleNamespace(
+        log=lambda _msg: None, slide_edit=False, execution_id=execution_id
+    )
+    rows: list = []
+    tracer = SimpleNamespace(
+        base=lambda kind, output, *_rest: (kind, output),
+        schedule=rows.append,
+        main_loop=None,
+    )
+    run = RunIdentity(
+        agent=agent,
+        agent_id=agent.id,
+        role_lower="assistant",
+        execution_id=execution_id,
+    )
+    handlers = ChatRunHandlers(
+        turn=turn,
+        tracer=tracer,
+        run=run,
+        matches_run=functools.partial(LightAgentService._event_matches_run, run=run),
+    )
+    unused = SimpleNamespace(on_memory_query=None, on_memory_retrieval=None)
+    bindings = BusBindings(handlers, unused, lambda *_: None)
+    bindings.register(None)
+    config = SimpleNamespace(model="m", inputs={}, session_id=None)
+    try:
+        with execution_scope(execution_id):
+            result = await LightAgentService()._kickoff_with_mlflow_trace(
+                agent,
+                "prompt",
+                config,
+                execution_id,
+                execution_id,
+                workspace(group),
+                group,
+            )
+    finally:
+        bindings.unregister()
+    return result, rows
+
+
+def traces_by_root(uri=None, experiment="chat-tools-test"):
+    """root name -> its other spans, in the order they started."""
+    client = MlflowClient(tracking_uri=uri)
+    stored_in = client.get_experiment_by_name(experiment)
+    if stored_in is None:
+        return {}
+    found = {}
+    for trace in client.search_traces(locations=[stored_in.experiment_id]):
+        spans = trace.data.spans
+        root = next(s for s in spans if s.parent_id is None)
+        children = [s for s in spans if s.parent_id == root.span_id]
+        assert len(children) == len(spans) - 1, "a span hangs outside the root"
+        found[root.name] = sorted(children, key=lambda s: s.start_time_ns)
+    return found

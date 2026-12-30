@@ -31,6 +31,7 @@ from src.services.chat.llm_trace_text import messages_text
 from src.services.chat.memory_trace_handlers import MemoryTraceHandlers
 from src.services.chat.run_tracing import ChatRunTracer
 from src.services.chat.turn_setup import ChatTurn
+from src.services.chat.turn_trace_tools import trace_tool_call
 from src.services.trace.tool_args import tool_args_text
 
 # These lines were written in chat/service.py and still log under its name.
@@ -200,6 +201,7 @@ class ChatRunHandlers:
                 )
             content = _clamp(content)
             output = _tool_result(event, tool_name, content)
+            trace_tool_call(self.run.execution_id, event, content)
             self.turn.log(f"Tool {tool_name} returned ({len(content)} chars)")
             self._emit(f"{_norm(tool_name)}_run", output, tool_name)
         except Exception as h_err:  # noqa: BLE001
@@ -215,6 +217,7 @@ class ChatRunHandlers:
                 return
             tool_name = str(getattr(event, "tool_name", "") or "tool")
             err = str(getattr(event, "error", "") or "Tool error")
+            trace_tool_call(self.run.execution_id, event, _clamp(err), failed=True)
             self.turn.log(f"Tool {tool_name} failed: {err[:200]}")
             self._emit(
                 f"{_norm(tool_name)}_error",
