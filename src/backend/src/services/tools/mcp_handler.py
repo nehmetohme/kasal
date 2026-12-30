@@ -321,6 +321,10 @@ def create_kasal_tool_from_mcp(mcp_tool_dict: Dict[str, Any]) -> "BaseTool":
 
     from src.services.tools.base import BaseTool
     from src.services.tools.mcp_adapter import MCPTool
+    from src.services.tools.mcp_adapter_utils.parameters import (
+        OptionalArgument,
+        RequiredArgument,
+    )
 
     # Create MCPTool wrapper
     mcp_tool_wrapper = MCPTool(mcp_tool_dict)
@@ -330,12 +334,11 @@ def create_kasal_tool_from_mcp(mcp_tool_dict: Dict[str, Any]) -> "BaseTool":
 
     # Create fields for the Pydantic model
     fields = {}
-    annotations = {}
+    annotations: Dict[str, object] = {}
     properties = input_schema.get("properties", {})
     required = input_schema.get("required", [])
 
     for field_name, field_info in properties.items():
-        field_type = str  # Default to string
         field_description = field_info.get("description", f"{field_name} parameter")
         # A param the MCP server lists as "required" but that ALSO declares a
         # `default` (incl. null) or is nullable is effectively OPTIONAL. Forcing
@@ -354,12 +357,11 @@ def create_kasal_tool_from_mcp(mcp_tool_dict: Dict[str, Any]) -> "BaseTool":
         )
         is_required = (field_name in required) and not has_default and not is_nullable
 
-        # Add type annotation
-        annotations[field_name] = field_type
-
         if is_required:
+            annotations[field_name] = RequiredArgument
             fields[field_name] = Field(..., description=field_description)
         else:
+            annotations[field_name] = OptionalArgument
             fields[field_name] = Field(default=None, description=field_description)
 
     # If no fields, add a dummy field

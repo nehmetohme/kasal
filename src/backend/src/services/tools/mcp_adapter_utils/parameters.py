@@ -24,16 +24,31 @@ import json
 import logging
 from collections.abc import Container
 from typing import (
+    Annotated,
     Callable,
     Dict,
     Final,
+    List,
     Mapping,
+    Optional,
     SupportsFloat,
     SupportsIndex,
     SupportsInt,
+    Union,
 )
 
+from pydantic import WithJsonSchema
+
 logger = logging.getLogger(__name__)
+
+#: What a model may write for an argument. It is shown to the model as text, but
+#: any JSON value is let through: the rules above bring it to the server's type.
+_Written = Union[str, bool, int, float, List[object], Dict[str, object]]
+_SHOWN_AS_TEXT = WithJsonSchema({"type": "string"})
+
+RequiredArgument = Annotated[_Written, _SHOWN_AS_TEXT]
+#: ``None`` is how many models write "not given".
+OptionalArgument = Annotated[Optional[_Written], _SHOWN_AS_TEXT]
 
 #: Returned by a coercer when the argument must be left out of the call.
 _SKIP: Final = object()
