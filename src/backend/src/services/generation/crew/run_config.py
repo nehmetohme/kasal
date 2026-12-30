@@ -33,6 +33,11 @@ ANSWER_FROM_CONVERSATION_RULE = (
     "transcript does not contain; do not research the question again."
 )
 
+#: Opens the line that names the picked MCP servers. A chat turn replaces it with
+#: the servers' tools (``services.chat.connected_tools_hint``), and
+#: ``services.memory.text`` strips it.
+MCP_SOURCES_LINE = "MCP data sources attached — query them for data questions"
+
 AGENTBRICKS_TOOL_ID = "71"  # AgentBricksTool seed id
 
 OPTIONAL_AGENT_FIELDS = (
@@ -218,9 +223,7 @@ class _ChatTurn:
                 f"USER REQUEST — this run exists to answer it:\n{self.user_request}"
             )
         if self.mcp_servers and not self.answer_from_conversation:
-            grounding.append(
-                f"MCP data sources attached — query them for data questions: {', '.join(self.mcp_servers)}"
-            )
+            grounding.append(f"{MCP_SOURCES_LINE}: {', '.join(self.mcp_servers)}")
         if self.agentbricks_endpoints:
             grounding.append(
                 "An Agent Bricks agent is assigned to this task — use the AgentBricksTool to "

@@ -167,6 +167,14 @@ def _adapter_base() -> type:
         def kasal_tool(self) -> Any:
             return getattr(self, "_kasal_tool", None)
 
+        @property
+        def name_for_model(self) -> str:
+            """The name CrewAI sends to the model. It cleans names harder than
+            Kasal's engine does: "-" becomes "_"."""
+            from crewai.utilities.string_utils import sanitize_tool_name
+
+            return str(sanitize_tool_name(self.name))
+
     _adapter_class = KasalToolAdapter
     return KasalToolAdapter
 

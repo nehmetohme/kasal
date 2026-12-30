@@ -17,6 +17,11 @@ if TYPE_CHECKING:  # imported for the annotation only, no runtime cost
 
 logger = logging.getLogger(__name__)
 
+#: The task of every chat turn. ``memory/text.py`` strips it from what is
+#: remembered, and ``chat/connected_tools_hint.py`` replaces it for a turn that
+#: has connected tools.
+CHAT_TASK_DESCRIPTION = "Respond directly and helpfully to the user's request."
+
 
 class ChatFastPathMixin(CrewGenerationBase):
     """ChatMode's 'chat' answer mode.
@@ -74,7 +79,7 @@ class ChatFastPathMixin(CrewGenerationBase):
             {
                 "id": "chat",
                 "name": "Chat response",
-                "description": "Respond directly and helpfully to the user's request.",
+                "description": CHAT_TASK_DESCRIPTION,
                 "expected_output": "A helpful, complete answer to the user's request.",
                 "agent_id": "chat",
                 "tools": attached_tools,

@@ -139,6 +139,13 @@ async def _kickoff(
     attachment_hint = build_attachment_hint(agent_spec)
     if attachment_hint:
         _log("Attached files noted for the agent")
+    # The same gap for connected tools: the agent held them and answered that it had
+    # no access, because only the server's name was mentioned.
+    from src.services.chat.connected_tools_hint import name_connected_tools
+
+    request = name_connected_tools(prompt, agent_spec, agent)
+    if request != prompt:
+        _log("Connected tools noted for the agent")
     preamble_parts = [
         part
         for part in (
@@ -149,9 +156,9 @@ async def _kickoff(
         if part
     ]
     kickoff_prompt = (
-        "\n\n".join(preamble_parts) + f"\n\nCurrent message:\n{prompt}"
+        "\n\n".join(preamble_parts) + f"\n\nCurrent message:\n{request}"
         if preamble_parts
-        else prompt
+        else request
     )
     return await service._kickoff_with_mlflow_trace(
         agent,
