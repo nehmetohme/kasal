@@ -306,16 +306,6 @@ class CrewService:
             await self._withdraw_publications(entity_ids=[id])
         return deleted
 
-    async def delete_all(self) -> None:
-        """
-        Delete all crews.
-
-        Returns:
-            None
-        """
-        await self.repository.delete_all()
-        await self._withdraw_publications()
-
     async def _withdraw_publications(
         self,
         entity_ids: Optional[List[UUID]] = None,
@@ -338,7 +328,7 @@ class CrewService:
 
         try:
             if entity_ids is None:
-                await cleanup.withdraw_all(self.session, "crew", group_ids)
+                await cleanup.withdraw_all(self.session, "crew", group_ids or [])
             else:
                 await cleanup.withdraw_entities(
                     self.session, "crew", entity_ids, group_ids

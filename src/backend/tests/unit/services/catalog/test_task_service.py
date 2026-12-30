@@ -395,19 +395,6 @@ class TestTaskServiceDelete:
         mock_repository.delete.assert_called_once_with("non-existent")
 
 
-class TestTaskServiceDeleteAll:
-    """Test cases for delete_all method."""
-
-    @pytest.mark.asyncio
-    async def test_delete_all_success(self, task_service, mock_repository):
-        """Test successful delete all tasks."""
-        mock_repository.delete_all.return_value = None
-
-        await task_service.delete_all()
-
-        mock_repository.delete_all.assert_called_once()
-
-
 class TestTaskServiceCreateWithGroup:
     """Test cases for create_with_group method."""
 

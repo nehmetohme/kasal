@@ -41,9 +41,6 @@ class FakeRepo:
     async def find_active_templates(self):
         return self.active_templates
 
-    async def delete_all(self):
-        return len(self.active_templates)
-
 
 @pytest.mark.asyncio
 async def test_get_with_group_check_global_visible_to_all():

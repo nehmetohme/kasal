@@ -9,7 +9,7 @@ from datetime import datetime
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.agent import Agent
@@ -343,22 +343,6 @@ class TestAgentRepositoryFindAll:
         assert len(result) == 3
 
 
-class TestAgentRepositoryDeleteAll:
-    """Test cases for delete_all method."""
-
-    @pytest.mark.asyncio
-    async def test_delete_all_success(self, agent_repository, mock_async_session):
-        """Test successful delete all agents."""
-        await agent_repository.delete_all()
-
-        mock_async_session.execute.assert_called_once()
-        mock_async_session.flush.assert_called_once()
-
-        # Verify the delete statement was constructed correctly
-        call_args = mock_async_session.execute.call_args[0][0]
-        assert isinstance(call_args, type(delete(Agent)))
-
-
 class TestAgentRepositoryIntegration:
     """Integration test cases testing method interactions."""
 
@@ -432,11 +416,3 @@ class TestAgentRepositoryErrorHandling:
 
         with pytest.raises(Exception, match="Session error"):
             await agent_repository.find_all()
-
-    @pytest.mark.asyncio
-    async def test_delete_all_session_error(self, agent_repository, mock_async_session):
-        """Test delete all when session raises an error."""
-        mock_async_session.execute.side_effect = Exception("Session error")
-
-        with pytest.raises(Exception, match="Session error"):
-            await agent_repository.delete_all()

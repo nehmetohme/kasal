@@ -125,13 +125,6 @@ class TestDeleteTemplate:
         result = await svc.delete_with_group_check(1, make_gc(group_ids=["g1"]))
         assert result is True
 
-    @pytest.mark.asyncio
-    async def test_delete_all_templates_returns_count(self):
-        svc = make_svc()
-        svc.repository.active_templates = [make_template(), make_template(id=2)]
-        result = await svc.delete_all_templates()
-        assert isinstance(result, int)
-
 
 class TestDeleteAllForGroup:
     @pytest.mark.asyncio
@@ -157,17 +150,6 @@ class TestDeleteAllForGroup:
 
 
 class TestResetTemplates:
-    @pytest.mark.asyncio
-    async def test_reset_templates_creates_defaults(self):
-        svc = make_svc()
-        seeds = [
-            {"name": "s1", "description": "d", "template": "t", "is_active": True},
-            {"name": "s2", "description": "d", "template": "t", "is_active": True},
-        ]
-        with patch("src.services.catalog.templates.DEFAULT_TEMPLATES", seeds):
-            count = await svc.reset_templates()
-        assert count == 2
-
     @pytest.mark.asyncio
     async def test_reset_with_group_updates_existing(self):
         svc = make_svc()

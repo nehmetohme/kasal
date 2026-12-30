@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
-from sqlalchemy import ColumnElement, delete, select, update
+from sqlalchemy import ColumnElement, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.template import PromptTemplate
@@ -124,25 +124,6 @@ class TemplateRepository:
 
         # Get the updated template
         return await self.get(id)
-
-    async def delete_all(self) -> int:
-        """
-        Delete all prompt templates.
-
-        Returns:
-            Number of deleted templates
-        """
-        # Get count first for the return value
-        count_query = select(self.model)
-        count_result = await self.session.execute(count_query)
-        count = len(list(count_result.scalars().all()))
-
-        # Execute the delete
-        stmt = delete(self.model)
-        await self.session.execute(stmt)
-        await self.session.flush()
-
-        return count
 
     async def delete(self, id: int) -> bool:
         """

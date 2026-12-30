@@ -9,7 +9,7 @@ from datetime import datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from sqlalchemy import delete, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.template import PromptTemplate
@@ -359,51 +359,6 @@ class TestTemplateRepositoryUpdateTemplate:
             mock_async_session.flush.assert_called_once()
 
 
-class TestTemplateRepositoryDeleteAll:
-    """Test cases for delete_all method."""
-
-    @pytest.mark.asyncio
-    async def test_delete_all_success(
-        self, template_repository, mock_async_session, sample_templates
-    ):
-        """Test successful delete all templates."""
-        # Mock the count query
-        count_result = MockResult(sample_templates)
-        mock_async_session.execute.return_value = count_result
-
-        result = await template_repository.delete_all()
-
-        assert result == 3
-        assert (
-            mock_async_session.execute.call_count == 2
-        )  # Once for count, once for delete
-        mock_async_session.flush.assert_called_once()
-
-        # Verify both select and delete statements were executed
-        call_args_list = mock_async_session.execute.call_args_list
-        assert isinstance(
-            call_args_list[0][0][0], type(select(PromptTemplate))
-        )  # Count query
-        assert isinstance(
-            call_args_list[1][0][0], type(delete(PromptTemplate))
-        )  # Delete query
-
-    @pytest.mark.asyncio
-    async def test_delete_all_empty(self, template_repository, mock_async_session):
-        """Test delete all when no templates exist."""
-        # Mock the count query to return empty result
-        count_result = MockResult([])
-        mock_async_session.execute.return_value = count_result
-
-        result = await template_repository.delete_all()
-
-        assert result == 0
-        assert (
-            mock_async_session.execute.call_count == 2
-        )  # Once for count, once for delete
-        mock_async_session.flush.assert_called_once()
-
-
 class TestTemplateRepositoryDelete:
     """Test cases for delete method."""
 
@@ -556,16 +511,6 @@ class TestTemplateRepositoryErrorHandling:
 
             with pytest.raises(Exception, match="Update error"):
                 await template_repository.update_template(1, update_data)
-
-    @pytest.mark.asyncio
-    async def test_delete_all_session_error(
-        self, template_repository, mock_async_session
-    ):
-        """Test delete all when session raises an error."""
-        mock_async_session.execute.side_effect = Exception("Delete error")
-
-        with pytest.raises(Exception, match="Delete error"):
-            await template_repository.delete_all()
 
     @pytest.mark.asyncio
     async def test_delete_session_error(self, template_repository, mock_async_session):

@@ -1,7 +1,7 @@
 import logging
 from typing import List, Optional
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.task import Task
@@ -251,17 +251,6 @@ class TaskRepository(BaseRepository[Task, str]):
         query = select(self.model)
         result = await self.session.execute(query)
         return list(result.scalars().all())
-
-    async def delete_all(self) -> None:
-        """
-        Delete all tasks.
-
-        Returns:
-            None
-        """
-        stmt = delete(self.model)
-        await self.session.execute(stmt)
-        await self.session.flush()
 
     async def find_by_group_ids(self, group_ids: List[str]) -> List[Task]:
         """Tasks visible to any of these groups.

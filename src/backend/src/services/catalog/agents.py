@@ -333,23 +333,6 @@ class AgentService(BaseService[Agent, AgentCreate]):
             await session.commit()
             return True
 
-    async def delete_all(self) -> None:
-        """
-        Delete all agents (and the tasks assigned to them).
-
-        Returns:
-            None
-        """
-        from src.db.session import get_isolated_db_session
-
-        # Delete + commit on a private connection (see delete() for why).
-        async with get_isolated_db_session() as session:
-            # Tasks first, so the agent deletes don't trip the FK constraint.
-            from src.repositories.agent_repository import AgentRepository
-
-            await AgentRepository(session).delete_all_with_tasks()
-            await session.commit()
-
     async def delete_all_for_group(self, group_context: GroupContext) -> None:
         """
         Delete all agents for a specific group (and the tasks assigned to them).

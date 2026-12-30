@@ -172,12 +172,3 @@ class CrewRepository(BaseRepository[Crew]):
         query = delete(self.model).where(self.model.group_id.in_(group_ids))
         await self.session.execute(query)
         await self.session.flush()
-
-    async def delete_all(self) -> None:
-        """
-        Delete all crews.
-
-        Returns:
-            None
-        """
-        await self.session.execute(delete(self.model))

@@ -166,25 +166,3 @@ async def test_delete_all_for_group_deletes_assigned_tasks(session_factory):
         )
         assert agents == ["agent-3"]
         assert tasks == ["task-3"]
-
-
-@pytest.mark.asyncio
-async def test_delete_all_deletes_all_agents_and_assigned_tasks(session_factory):
-    async with session_factory() as s:
-        s.add(_make_agent("agent-1"))
-        s.add(_make_task("task-1", "agent-1"))
-        # An unassigned task should remain
-        s.add(_make_task("task-2", None))
-        await s.commit()
-
-    async with session_factory() as s:
-        svc = AgentService(session=s)
-        await svc.delete_all()
-
-    async with session_factory() as s:
-        agents = (await s.execute(text("SELECT COUNT(*) FROM agents"))).scalar()
-        tasks = (
-            (await s.execute(text("SELECT id FROM tasks ORDER BY id"))).scalars().all()
-        )
-        assert agents == 0
-        assert tasks == ["task-2"]

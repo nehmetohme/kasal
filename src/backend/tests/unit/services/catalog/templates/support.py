@@ -52,9 +52,6 @@ class FakeRepo:
         self.deleted.append(id)
         return True
 
-    async def delete_all(self):
-        return len(self.active_templates)
-
     async def find_by_name(self, name, group_id=None):
         return self._find_by_name_return
 

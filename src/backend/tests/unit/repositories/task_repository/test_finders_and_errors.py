@@ -91,18 +91,6 @@ class TestTaskRepositoryFindAll:
         mock_async_session.execute.assert_called_once()
 
 
-class TestTaskRepositoryDeleteAll:
-    """Test cases for delete_all method."""
-
-    @pytest.mark.asyncio
-    async def test_delete_all_success(self, task_repository, mock_async_session):
-        """Test successful delete all tasks."""
-        await task_repository.delete_all()
-
-        mock_async_session.execute.assert_called_once()
-        mock_async_session.flush.assert_called_once()
-
-
 class TestTaskRepositoryErrorHandling:
     """Test cases for error handling scenarios."""
 

@@ -283,16 +283,3 @@ class TestDeleteAllByGroup:
 
         session.execute.assert_not_awaited()
         session.flush.assert_not_awaited()
-
-
-# ---------------------------------------------------------------------------
-# delete_all
-# ---------------------------------------------------------------------------
-
-
-class TestDeleteAll:
-    @pytest.mark.asyncio
-    async def test_executes_delete(self, repo, session):
-        await repo.delete_all()
-
-        session.execute.assert_awaited_once()

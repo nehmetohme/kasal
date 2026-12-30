@@ -423,17 +423,6 @@ class TemplateService:
 
     # Removed UoW-based class method - use instance method instead
 
-    async def delete_all_templates(self) -> int:
-        """
-        Delete all prompt templates.
-
-        Returns:
-            Number of templates deleted
-        """
-        result = await self.repository.delete_all()
-        await TemplateService.invalidate_template_cache()
-        return result
-
     async def delete_all_for_group_internal(self, group_context: GroupContext) -> int:
         """
         Delete all templates for a specific group.
@@ -461,24 +450,6 @@ class TemplateService:
     # Removed UoW-based class method - use instance method instead
 
     # Removed UoW-based class method - use instance method instead
-
-    async def reset_templates(self) -> int:
-        """
-        Reset templates to default values.
-
-        Returns:
-            Number of templates reset
-        """
-        # Delete all existing templates
-        await self.delete_all_templates()
-
-        # Create default templates
-        count = 0
-        for template in DEFAULT_TEMPLATES:
-            await self.create_template(PromptTemplateCreate(**template))
-            count += 1
-
-        return count
 
     async def reset_templates_with_group(self, group_context: GroupContext) -> int:
         """

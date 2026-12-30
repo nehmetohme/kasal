@@ -120,16 +120,14 @@ class PublicationRepository(BaseRepository[Publication]):
         """Remove publications for a kind of entity. Returns rows removed.
 
         The write that keeps the registry from outliving what it names, called
-        from every crew and flow delete path. ``None`` on either filter means
-        "do not narrow by it" — which is why this is a DELETE and not a read:
-        the no-filter rule at the top of this class exists because an unfiltered
-        READ leaks other tenants' capability names, and a delete cannot. Its
-        callers are the unscoped ``delete_all`` paths, which are already
-        removing every crew or flow in the database; leaving their publications
-        behind is what created the dangling rows this exists to prevent.
+        from every crew and flow delete path. ``None`` on one filter means "do not
+        narrow by it"; without either it would withdraw every workspace's.
 
-        A group-scoped caller still passes ``group_ids``, and should.
+        Raises:
+            ValueError: neither ``entity_ids`` nor ``group_ids`` is given.
         """
+        if entity_ids is None and group_ids is None:
+            raise ValueError("Say which entities or which workspaces to withdraw")
         conditions = [self.model.entity_type == entity_type]
         if entity_ids is not None:
             if not entity_ids:

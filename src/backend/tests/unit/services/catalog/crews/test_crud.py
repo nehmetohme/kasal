@@ -283,16 +283,3 @@ class TestCrewServiceDelete:
 
         assert result is False
         mock_repository.delete.assert_called_once_with(crew_id)
-
-
-class TestCrewServiceDeleteAll:
-    """Test cases for delete_all method."""
-
-    @pytest.mark.asyncio
-    async def test_delete_all_success(self, crew_service, mock_repository):
-        """Test successful delete all crews."""
-        mock_repository.delete_all.return_value = None
-
-        await crew_service.delete_all()
-
-        mock_repository.delete_all.assert_called_once()

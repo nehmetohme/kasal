@@ -256,19 +256,3 @@ class TestAgentServiceDelete:
         # Only the existence SELECT ran — no deletes, no commit.
         assert iso_session.execute.await_count == 1
         iso_session.commit.assert_not_awaited()
-
-
-class TestAgentServiceDeleteAll:
-    """Test cases for delete_all method."""
-
-    @pytest.mark.asyncio
-    async def test_delete_all_success(self, agent_service):
-        """Test successful delete all agents (tasks + agents, commits)."""
-        iso_session = AsyncMock(spec=AsyncSession)
-
-        with patch_isolated_session(iso_session):
-            await agent_service.delete_all()
-
-        # Two deletes: assigned tasks then all agents, then an explicit commit
-        assert iso_session.execute.await_count == 2
-        iso_session.commit.assert_awaited_once()

@@ -316,15 +316,6 @@ class TaskService(BaseService[Task, TaskCreate]):
 
         return await self.repository.delete(id)
 
-    async def delete_all(self) -> None:
-        """
-        Delete all tasks.
-
-        Returns:
-            None
-        """
-        await self.repository.delete_all()
-
     async def delete_all_for_group(self, group_context: GroupContext) -> None:
         """
         Delete all tasks for a specific group.

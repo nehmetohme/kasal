@@ -109,17 +109,6 @@ class AgentRepository(BaseRepository[Agent, str]):
         result = await self.session.execute(query)
         return list(result.scalars().all())
 
-    async def delete_all(self) -> None:
-        """
-        Delete all agents.
-
-        Returns:
-            None
-        """
-        stmt = delete(self.model)
-        await self.session.execute(stmt)
-        await self.session.flush()
-
     async def delete_with_tasks(self, agent_ids: List[str]) -> None:
         """Delete these agents and every task assigned to them.
 
@@ -133,11 +122,6 @@ class AgentRepository(BaseRepository[Agent, str]):
         await self.session.execute(
             delete(self.model).where(self.model.id.in_(agent_ids))
         )
-
-    async def delete_all_with_tasks(self) -> None:
-        """Delete every agent, and every task assigned to one. Same FK order."""
-        await self.session.execute(delete(Task).where(Task.agent_id.isnot(None)))
-        await self.session.execute(delete(self.model))
 
     async def find_by_group_ids(self, group_ids: List[str]) -> List[Agent]:
         """Agents visible to any of these groups, newest first."""

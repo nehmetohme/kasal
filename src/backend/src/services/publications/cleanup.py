@@ -70,13 +70,6 @@ async def withdraw_entities(
     return await _delete(session, entity_type, [str(i) for i in entity_ids], group_ids)
 
 
-async def withdraw_all(
-    session: Any, entity_type: str, group_ids: Optional[List[str]] = None
-) -> int:
-    """Unpublish every crew or flow of this kind.
-
-    For the ``delete_all`` paths. ``group_ids`` scopes it to a workspace; None
-    is the unscoped variant, and belongs only to the unscoped delete it
-    accompanies.
-    """
+async def withdraw_all(session: Any, entity_type: str, group_ids: List[str]) -> int:
+    """Unpublish every crew or flow of this kind in these workspaces."""
     return await _delete(session, entity_type, None, group_ids)
