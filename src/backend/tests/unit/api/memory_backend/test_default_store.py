@@ -1,11 +1,11 @@
-"""Memory backend routers: memory stats, crew memory clearing, the default config and local store."""
+"""Memory backend routers: memory stats, the default config and local store."""
 
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from src.api.memory_backend import configs_router, records_router
-from src.core.exceptions import BadRequestError, ForbiddenError
+from src.api.memory_backend import configs_router
+from src.core.exceptions import ForbiddenError
 from src.schemas.memory_backend import MemoryBackendType
 
 from .support import admin_ctx, patch_admin, regular_ctx
@@ -26,28 +26,6 @@ class TestGetMemoryStats:
         )
         assert result["total"] == 42
         svc.get_memory_stats.assert_awaited_once_with("g1", "crew123")
-
-
-class TestClearCrewMemory:
-    @pytest.mark.asyncio
-    async def test_raises_bad_request_when_no_memory_types(self):
-        """clear_crew_memory raises BadRequestError when no memory_types provided."""
-        with pytest.raises(BadRequestError):
-            await records_router.clear_crew_memory(
-                crew_id="crew1",
-                request={},
-                group_context=admin_ctx(),
-            )
-
-    @pytest.mark.asyncio
-    async def test_success_with_memory_types(self):
-        result = await records_router.clear_crew_memory(
-            crew_id="crew1",
-            request={"memory_types": ["short_term", "long_term"]},
-            group_context=admin_ctx(),
-        )
-        assert result["success"] is True
-        assert "crew1" in result["message"]
 
 
 class TestSaveDefaultConfig:

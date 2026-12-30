@@ -29,7 +29,7 @@
   "src/api/memory_backend/configs_router.py::Any": 8,
   "src/api/memory_backend/lakebase_router.py::Any": 9,
   "src/api/memory_backend/record_browsers.py::Any": 12,
-  "src/api/memory_backend/records_router.py::Any": 4,
+  "src/api/memory_backend/records_router.py::Any": 3,
   "src/api/powerbi_router.py::Any": 2,
   "src/api/prompt_optimization_router.py::Any": 11,
   "src/api/skills_router.py::Any": 7,

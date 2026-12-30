@@ -5,7 +5,7 @@ Split by resource family — the endpoints used to live in one
 
 - ``configs_router``  — backend-agnostic ``MemoryBackend`` CRUD + mode switches
 - ``lakebase_router``   — Lakebase (pgvector) connection + tables
-- ``records_router``    — memory contents: stats, clear, unified record browser
+- ``records_router``    — memory contents: stats, unified record browser (and its delete)
 
 All three share one service provider (``dependencies.get_memory_backend_service``),
 so a single ``app.dependency_overrides`` entry covers the whole surface.

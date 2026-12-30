@@ -1,4 +1,4 @@
-"""Memory *contents* endpoints — stats, clearing, and the unified record browser.
+"""Memory *contents* endpoints — stats and the unified record browser.
 
 The ``/records`` pair is backend-agnostic: it reads the group's active
 ``MemoryBackend`` config and dispatches to the matching helper in
@@ -6,7 +6,7 @@ The ``/records`` pair is backend-agnostic: it reads the group's active
 """
 
 import asyncio
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Query, Request
 
@@ -51,36 +51,6 @@ async def get_memory_stats(
     # Service is injected via dependency
     stats = await service.get_memory_stats(require_group_id(group_context), crew_id)
     return stats
-
-
-@router.post("/clear/{crew_id}")
-async def clear_crew_memory(
-    crew_id: str,
-    request: Dict[str, List[str]],
-    group_context: GroupContextDep,
-) -> Dict[str, Any]:
-    """
-    Clear memory for a specific crew.
-
-    Args:
-        crew_id: Crew identifier
-        request: Memory types to clear
-        group_context: Current group context
-
-    Returns:
-        Success status
-    """
-    memory_types = request.get("memory_types", [])
-    if not memory_types:
-        raise BadRequestError("No memory types specified")
-
-    # In a real implementation, clear the actual memory
-    logger.info(f"Clearing {memory_types} memory for crew {crew_id}")
-
-    return {
-        "success": True,
-        "message": f"Cleared {', '.join(memory_types)} memory for crew {crew_id}",
-    }
 
 
 # ---------------------------------------------------------------------------
