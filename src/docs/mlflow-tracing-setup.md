@@ -110,7 +110,7 @@ Each run is a trace you can expand into its `agent` to `task` to `tool / llm` sp
 
 | Entry | Written for |
 |-------|-------------|
-| `chat_kickoff:<question or run name>` | One chat message and its answer |
+| `chat_kickoff:<question>` | One chat message and its answer |
 | `crew_kickoff:<run name>`, `flow_kickoff:<run name>` | One run of a crew or a flow |
 | `dispatcher` | A message a model had to sort first: in the Agent Builder, or in a chat that looks for an existing crew |
 | `crew_generation`, `agent_generation`, `task_generation` | A crew, an agent or a task that a model wrote |

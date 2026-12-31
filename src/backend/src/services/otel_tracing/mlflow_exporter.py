@@ -38,6 +38,7 @@ from typing import TYPE_CHECKING, Any, Dict, List, Optional, Sequence, Tuple
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.trace.export import SpanExporter, SpanExportResult
 
+from src.services.mlflow.session import asked_inputs
 from src.services.otel_tracing.mlflow_span_pairing import (
     _AGENT_EVENTS,
     _CREW_EVENTS,
@@ -246,8 +247,8 @@ class KasalMLflowSpanExporter(SpanExporter):
                 if content and response is None:
                     response = str(content)[:8000]
                 inp = p.attributes.get("kasal.extra.inputs")
-                if inp and str(inp) not in ("{}", "None", "") and crew_inputs is None:
-                    crew_inputs = str(inp)[:8000]
+                if crew_inputs is None and (given := asked_inputs(inp)):
+                    crew_inputs = given[:8000]
 
         if crew_inputs:
             request = crew_inputs

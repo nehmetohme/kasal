@@ -1,6 +1,7 @@
 """What a trace says of itself in MLflow's list: its conversation, name, question
 and answer. Shared by native and event-exported traces."""
 
+import ast
 import logging
 from typing import Any, Mapping, Optional
 
@@ -71,6 +72,44 @@ def show_in_list(
             )
     except Exception:
         logger.warning("Could not describe the MLflow trace", exc_info=True)
+
+
+#: What Kasal adds to a run's inputs. Nobody asked it.
+_BOOKKEEPING_INPUTS = frozenset(
+    {
+        "chat_user_message_id",
+        "correlation_id",
+        "execution_effort",
+        "execution_id",
+        "flow_id",
+        "job_id",
+        "reasoning_config",
+        "resolved_effort",
+        "run_name",
+        "session_id",
+        "trigger_hops",
+    }
+)
+
+
+def asked_inputs(inputs: object) -> Optional[str]:
+    """The inputs somebody gave a run, as text; None when there are none.
+
+    ``inputs`` is a mapping or the text of one, as events carry it. A text that is
+    not the text of a mapping is what was asked.
+    """
+    if isinstance(inputs, str):
+        try:
+            parsed = ast.literal_eval(inputs)
+        except (ValueError, SyntaxError, MemoryError, RecursionError):
+            return inputs or None
+        if not isinstance(parsed, dict):
+            return None if parsed is None else inputs
+        inputs = parsed
+    if not isinstance(inputs, Mapping):
+        return None
+    given = {k: v for k, v in inputs.items() if k not in _BOOKKEEPING_INPUTS}
+    return str(given) if given else None
 
 
 def trace_run_name(

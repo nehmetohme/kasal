@@ -114,6 +114,15 @@ class RootTrace(NamedTuple):
     inputs: Dict[str, object]
     run_name: str
     session_id: Optional[str]
+    asked: Optional[str]
+
+
+def _first_task(config: dict) -> Optional[str]:
+    """What the first task of a crew says, which is what a run without inputs asks."""
+    tasks = config.get("tasks")
+    first = tasks[0] if isinstance(tasks, list) and tasks else None
+    description = first.get("description") if isinstance(first, dict) else None
+    return description if isinstance(description, str) else None
 
 
 def wants_root_trace(
@@ -151,7 +160,7 @@ def root_trace(
     trace_label: str,
 ) -> RootTrace:
     """The name, inputs and session of the root trace around one kickoff."""
-    from src.services.mlflow.session import session_id_from
+    from src.services.mlflow.session import asked_inputs, session_id_from
 
     run_name = trace_run_name(config, inputs, execution_id)
     return RootTrace(
@@ -159,6 +168,7 @@ def root_trace(
         inputs={**(inputs or {}), "run_name": run_name},
         run_name=run_name,
         session_id=session_id_from(config, inputs),
+        asked=asked_inputs(inputs) or _first_task(config),
     )
 
 
@@ -166,9 +176,10 @@ def open_root_span(
     root_span: object, trace: RootTrace, config: dict, alog: logging.Logger
 ) -> None:
     """Tag the session and set the execution attributes on a new root span."""
-    from src.services.mlflow.session import tag_session
+    from src.services.mlflow.session import show_in_list, tag_session
 
     tag_session(root_span, trace.session_id)
+    show_in_list(root_span, asked=trace.asked)
     set_trace_attributes(root_span, config, alog, run_name=trace.run_name)
 
 
@@ -178,3 +189,6 @@ def close_root_span(root_span: object, result: object, alog: logging.Logger) -> 
     set_outputs = getattr(root_span, "set_outputs", None)
     if outputs and root_span is not None and callable(set_outputs):
         set_outputs(outputs)
+    from src.services.mlflow.session import show_in_list
+
+    show_in_list(root_span, answered=str(getattr(result, "raw", None) or ""))

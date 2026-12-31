@@ -4,6 +4,7 @@ It stood in MLflow's list as "kasal:" and the id of the run.
 """
 
 import asyncio
+from types import SimpleNamespace
 
 import mlflow
 import pytest
@@ -41,13 +42,14 @@ def _setup(config, inputs=None, label="crew_kickoff"):
     return setup
 
 
-def _run(setup, *, asked="{'topic': 'tides'}", answered="The moon."):
+def _run(setup, *, asked="{'topic': 'tides'}", answered="The moon.", also=()):
     exporter = KasalMLflowSpanExporter("job-1", setup)
     exporter.export(
         [
             make_span(
                 event_type="crew_started", extra_attrs={"kasal.extra.inputs": asked}
             ),
+            *also,
             make_span(
                 event_type="crew_completed",
                 output_content=answered,
@@ -91,3 +93,50 @@ def test_the_run_keeps_the_session_of_its_chat():
     info = _run(_setup({"session_id": "chat-1"})).info
 
     assert info.trace_metadata["mlflow.trace.session"] == "chat-1"
+
+
+@pytest.mark.parametrize(
+    "inputs, asked",
+    [
+        # Every run has a name among its inputs, a run of a chat a session too.
+        ({"topic": "tides", "run_name": "r", "session_id": "s"}, "{'topic': 'tides'}"),
+        ({"run_name": "r"}, "Write about the moon"),
+        ({"flow_id": "f", "run_name": "r", "job_id": "j"}, "Write about the moon"),
+    ],
+)
+def test_what_kasal_adds_to_the_inputs_is_not_what_was_asked(inputs, asked):
+    prompt = {"kasal.extra.task_prompt": "Write about the moon"}
+    task = [
+        make_span(event_type="task_started", task_name="t", extra_attrs=prompt),
+        make_span(event_type="task_completed", task_name="t", end_time=2500),
+    ]
+
+    info = _run(_setup({}), asked=str(inputs), also=task).info
+
+    assert info.request_preview == asked
+
+
+@pytest.mark.parametrize(
+    "inputs, asked",
+    [
+        ({"topic": "tides", "run_name": "r"}, "{'topic': 'tides'}"),
+        ({"run_name": "r"}, "Write about the moon"),
+    ],
+)
+def test_a_trace_that_mlflow_writes_itself_says_the_same(inputs, asked):
+    """Where traces are stored in Unity Catalog, there is no exporter."""
+    setup = MlflowSetupResult(enabled=True, tracing_ready=True)
+    config = {"tasks": [{"description": "Write about the moon"}]}
+
+    async def kickoff():
+        return SimpleNamespace(raw="The moon.\n\nAnd the sun.")
+
+    asyncio.run(
+        execute_with_mlflow_trace_async(
+            kickoff, setup, config, inputs, trace_label="crew_kickoff"
+        )
+    )
+
+    (trace,) = mlflow.search_traces(return_type="list")
+    assert trace.info.request_preview == asked
+    assert trace.info.response_preview == "The moon. And the sun."
