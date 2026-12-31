@@ -31,6 +31,7 @@ from src.services.chat.llm_trace_text import messages_text
 from src.services.chat.memory_trace_handlers import MemoryTraceHandlers
 from src.services.chat.run_tracing import ChatRunTracer
 from src.services.chat.turn_setup import ChatTurn
+from src.services.chat.turn_trace_models import trace_model_call
 from src.services.chat.turn_trace_tools import trace_tool_call
 from src.services.trace.tool_args import tool_args_text
 
@@ -267,6 +268,7 @@ class ChatRunHandlers:
         try:
             if not self._matches(event, source):
                 return
+            trace_model_call(self.run.execution_id, event, _clamp)
             model_name = str(getattr(event, "model", "") or "llm")
             resp = getattr(event, "response", None)
             content = _clamp("" if resp is None else str(resp))
@@ -287,6 +289,7 @@ class ChatRunHandlers:
         try:
             if not self._matches(event, source):
                 return
+            trace_model_call(self.run.execution_id, event, _clamp)
             err = str(getattr(event, "error", "") or "LLM error")
             self.turn.log(f"LLM call failed: {err[:200]}")
             self._emit(

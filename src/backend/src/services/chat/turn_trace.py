@@ -30,7 +30,7 @@ Fully best-effort: an MLflow problem falls back to a plain kickoff, and
 import logging
 from typing import Optional, Protocol
 
-from src.services.chat.turn_trace_tools import tool_calls_traced
+from src.services.chat.turn_trace_tools import steps_traced
 from src.services.mlflow.own_server import own_server_chosen
 from src.utils.databricks_app import is_databricks_app
 from src.utils.user_context import GroupContext
@@ -176,7 +176,7 @@ async def kickoff_with_mlflow_trace(
             set_trace_attributes(root, flow_config, logger, run_name=run_name)
         except Exception:  # noqa: BLE001 — tracing is best-effort
             logger.debug("[light_agent] trace attributes skipped", exc_info=True)
-        with tool_calls_traced(execution_id, root):
+        with steps_traced(execution_id, root):
             result = await _do()
         try:
             outputs = extract_trace_outputs(result, logger)

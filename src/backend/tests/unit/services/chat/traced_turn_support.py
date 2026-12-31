@@ -3,15 +3,17 @@
 import asyncio
 import functools
 import importlib
+import json
 import time
 from contextlib import contextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import mlflow
 from mlflow.tracking import MlflowClient
 
 from src.core.execution_scope import execution_scope
+from src.core.llm.transport.completion import OpenAICompletion
 from src.services.chat import turn_trace
 from src.services.chat.run_handlers import BusBindings, ChatRunHandlers, RunIdentity
 from src.services.chat.service import LightAgentService
@@ -81,6 +83,87 @@ class ToolAgent:
             except RuntimeError:
                 pass  # the engine hands the error to the model and goes on
         return SimpleNamespace(raw="answer")
+
+
+LOOKUP_SCHEMA = {
+    "type": "function",
+    "function": {
+        "name": "crm_find_customer",
+        "description": "Find a customer",
+        "parameters": {"type": "object", "properties": {}},
+    },
+}
+
+
+def _reply(text, calls, tokens):
+    """One answer of the endpoint; ``calls`` are arguments for the lookup tool."""
+    asked, answered = tokens
+    tool_calls = [
+        SimpleNamespace(
+            id=f"c{index}",
+            type="function",
+            function=SimpleNamespace(
+                name="crm_find_customer", arguments=json.dumps(arguments)
+            ),
+        )
+        for index, arguments in enumerate(calls)
+    ]
+    message = SimpleNamespace(content=text, tool_calls=tool_calls or None)
+    usage = SimpleNamespace(
+        prompt_tokens=asked,
+        completion_tokens=answered,
+        total_tokens=asked + answered,
+        prompt_tokens_details=None,
+    )
+    choice = SimpleNamespace(
+        finish_reason="tool_calls" if calls else "stop", message=message
+    )
+    return SimpleNamespace(choices=[choice], usage=usage)
+
+
+def says(text, tokens=(10, 2)):
+    return _reply(text, [], tokens)
+
+
+def looks_up(*calls, tokens=(10, 2)):
+    return _reply("", calls, tokens)
+
+
+class ModelAgent:
+    """Asks the real transport, with the lookup tool; the endpoint is a script."""
+
+    role = "Assistant"
+
+    def __init__(self, agent_id, *replies, meanwhile=None):
+        self.id = agent_id
+        self.llm = OpenAICompletion(model="test-model")
+        self._replies = iter(replies)
+        self._meanwhile = meanwhile
+        endpoint = MagicMock()
+        endpoint.chat.completions.create.side_effect = self._answer
+        object.__setattr__(self.llm, "_client", endpoint)
+
+    def _answer(self, **_request):
+        time.sleep(CALL_SECONDS)
+        reply = next(self._replies)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    async def kickoff_async(self, prompt):
+        if self._meanwhile is not None:
+            await self._meanwhile()
+        answer = await asyncio.to_thread(
+            self.llm.call,
+            [
+                {"role": "system", "content": "You are an assistant"},
+                {"role": "user", "content": prompt},
+            ],
+            [LOOKUP_SCHEMA],
+            available_functions={"crm_find_customer": wrap_tool(Lookup(), agent=self)},
+            from_agent=self,
+        )
+        return SimpleNamespace(raw=answer)
 
 
 def tracing_ready(ready=True):
