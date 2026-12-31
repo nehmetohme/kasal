@@ -7,6 +7,7 @@ cleanup, and utility functions independent of any specific engine.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from contextlib import contextmanager, nullcontext
 from typing import TYPE_CHECKING, Any, Dict, Iterator, Optional
@@ -37,6 +38,7 @@ def start_root_trace(
     Yields None, and the caller's work runs untraced, when that is a server of
     the teamspace's own and MLflow is in use with another one.
     """
+    from src.services.mlflow.open_traces import keep_open_traces
     from src.services.mlflow.own_server import on_chosen_server
     from src.services.mlflow.trace_context import leave_the_run_of_others
 
@@ -44,6 +46,8 @@ def start_root_trace(
         if not available:
             yield None
             return
+        with contextlib.suppress(ImportError):  # no MLflow, no trace
+            keep_open_traces()
         with _root_trace(trace_name, inputs) as root:
             leave_the_run_of_others(root)
             yield root

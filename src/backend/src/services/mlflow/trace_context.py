@@ -9,10 +9,12 @@ installed SDK: its context-local slot is what the UC processor and exporter read
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
+from functools import partial
 from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional
 
 if TYPE_CHECKING:
     from mlflow.entities import LiveSpan
+    from opentelemetry.sdk.trace import SpanProcessor
 
 _destination: ContextVar[Any] = ContextVar(
     "kasal_hosted_trace_destination", default=None
@@ -83,8 +85,8 @@ def leave_the_run_of_others(root: Optional["LiveSpan"]) -> None:
             del trace.info.trace_metadata[TraceMetadataKey.SOURCE_RUN]
 
 
-def sending_of_recorded_traces() -> Callable[[float], None]:
-    """A function that waits, in a thread, until the traces ended so far are sent.
+def wait_until_sent(processor: Optional["SpanProcessor"], limit_seconds: float) -> None:
+    """Wait, in a thread, until the traces that ended with ``processor`` are sent.
 
     MLflow sends in the background: batches of spans, then a queue. Its public
     flush also closes that queue while it waits, and every other trace that ends
@@ -92,22 +94,23 @@ def sending_of_recorded_traces() -> Callable[[float], None]:
     server that is down takes to give up. So this empties the first and watches
     the second.
     """
+    if processor is None:
+        return
+    give_up = time.monotonic() + limit_seconds
+    exporter = getattr(processor, "span_exporter", None)
+    processor.force_flush(int(limit_seconds * 1000))
+    if batcher := getattr(exporter, "_span_batcher", None):
+        batcher.flush()  # Unity Catalog has batches of its own before the queue
+    queue = getattr(getattr(exporter, "_async_queue", None), "_queue", None)
+    while getattr(queue, "unfinished_tasks", 0) and time.monotonic() < give_up:
+        time.sleep(0.05)
+
+
+def sending_of_recorded_traces() -> Callable[[float], None]:
+    """A function that waits, in a thread, until the traces ended so far are sent."""
     from mlflow.tracing.provider import _get_span_processor
 
-    processor = _get_span_processor()
-    background = getattr(
-        getattr(processor, "span_exporter", None), "_async_queue", None
-    )
-    queue = getattr(background, "_queue", None)
-
-    def wait(limit_seconds: float) -> None:
-        give_up = time.monotonic() + limit_seconds
-        if processor is not None:
-            processor.force_flush(int(limit_seconds * 1000))
-        while getattr(queue, "unfinished_tasks", 0) and time.monotonic() < give_up:
-            time.sleep(0.05)
-
-    return wait
+    return partial(wait_until_sent, _get_span_processor())
 
 
 def has_destination() -> bool:
