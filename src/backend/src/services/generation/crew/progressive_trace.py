@@ -8,33 +8,44 @@ module not importing at all.
 """
 
 import logging
-from contextlib import nullcontext
-from typing import ContextManager, Dict
+from contextlib import contextmanager
+from typing import Dict, Iterator, Optional
 
 from src.schemas.crew import CrewStreamingRequest
+from src.utils.user_context import GroupContext
 
 logger = logging.getLogger(__name__)
 
 
+@contextmanager
 def trace_context(
-    request: CrewStreamingRequest, mlflow_enabled: bool
-) -> ContextManager[object]:
-    """The root trace span for the generation, or a no-op when tracing is off."""
+    request: CrewStreamingRequest,
+    mlflow_enabled: bool,
+    group_context: Optional[GroupContext] = None,
+) -> Iterator[object]:
+    """The root trace span for the generation, or None when tracing is off."""
     if not mlflow_enabled:
-        return nullcontext()
+        yield None
+        return
     try:
+        from src.services.mlflow.session import show_in_list, tag_session
         from src.services.mlflow.tracing import start_root_trace
 
-        return start_root_trace(
+        trace = start_root_trace(
             "crew_generation",
-            inputs={
-                "prompt": request.prompt,
-                "model": request.model or "default",
-            },
+            inputs={"prompt": request.prompt, "model": request.model or "default"},
         )
     except ImportError as exc:
         logger.debug("Crew generation is not traced: %s", exc)
-        return nullcontext()
+        yield None
+        return
+    with trace as root:
+        # Inside a builder turn this is a step of that turn, which says these itself.
+        if getattr(root, "parent_id", None) is None:
+            user = getattr(group_context, "group_email", None)
+            tag_session(root, request.session_id, user)
+            show_in_list(root, asked=request.original_prompt or request.prompt)
+        yield root
 
 
 def set_trace_outputs(root_span: object, data: Dict[str, object]) -> None:

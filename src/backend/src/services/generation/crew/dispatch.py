@@ -2,7 +2,7 @@
 
 import asyncio
 import uuid
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Coroutine, Dict, List, Optional
 
 from src.core.events.bus import current_event_context
 from src.core.sse_manager import sse_manager
@@ -12,6 +12,15 @@ if TYPE_CHECKING:
     from src.schemas.dispatcher import DispatcherRequest
     from src.services.generation.crews import CrewGenerationService
     from src.utils.user_context import GroupContext
+
+
+async def _traced_by_itself(work: Coroutine[object, object, None]) -> None:
+    """The dispatch that starts ``work`` is over, and its trace with it, before
+    ``work`` is: what joined that trace would be lost."""
+    from src.services.mlflow.trace_context import outside_any_trace
+
+    with outside_any_trace():
+        await work
 
 
 async def dispatch_progressive(
@@ -54,5 +63,7 @@ async def dispatch_progressive(
                 else {}
             ),
         }
+    if mlflow_enabled:
+        work = _traced_by_itself(work)
     asyncio.create_task(work)
     return {"generation_id": generation_id, "type": "streaming"}

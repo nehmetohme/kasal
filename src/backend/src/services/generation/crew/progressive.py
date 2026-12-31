@@ -127,15 +127,18 @@ class ProgressiveGenerationMixin(CrewGenerationBase):
         # A child task has a different current_task(), so every
         # routed_scoped_session() below opens its own session rather than reusing
         # the request's (already-closed) one.
-        with trace_context(request, mlflow_enabled) as root_span:
+        # ChatMode 'chat' answer mode runs a SINGLE Agent.kickoff_async. The bespoke
+        # plan + agent + task LLM generations would add ~3 round-trips for what is
+        # a default assistant answering the user's message, so skip them: the chat
+        # fast path runs directly. Nothing is generated, so there is no generation
+        # to trace either; the answer run has its own trace.
+        answer_run = is_chat_answer_run(request)
+        traced = mlflow_enabled and not answer_run
+        with trace_context(request, traced, group_context) as root_span:
             try:
-                # ChatMode 'chat' answer mode runs a SINGLE Agent.kickoff_async.
-                # The bespoke plan + agent + task LLM generations would add ~3
-                # round-trips for what is a default assistant answering the user's
-                # message, so skip them: the chat fast path runs directly.
-                if is_chat_answer_run(request):
+                if answer_run:
                     await self._run_chat_fast_path(
-                        request, group_context, generation_id, root_span
+                        request, group_context, generation_id
                     )
                     return
                 await self._generate_crew(

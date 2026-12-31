@@ -478,10 +478,14 @@ class DispatcherService(IntentModelCalls):
         # Enable MLflow tracing (same experiment as Crew execution) if workspace toggle is on
         mlflow_enabled = await self._maybe_enable_mlflow_tracing(group_context)
 
-        with self._root_trace(mlflow_enabled, request.message) as root_trace:
+        # A chat message is answered: no model is asked what to do with it, and the
+        # answer has an entry of its own (see ``detect_intent``).
+        decides = request.prefer_existing or not request.chat_mode
+        with self._root_trace(
+            mlflow_enabled and decides, request.message
+        ) as root_trace:
             self._set_trace_inputs(root_trace, mlflow_enabled, request.message, model)
-            if mlflow_enabled:
-                self._log_active_trace_id()
+            self._describe_trace(root_trace, request, group_context)
 
             intent_result = await detect_request_intent(
                 self,
@@ -651,14 +655,24 @@ class DispatcherService(IntentModelCalls):
             logger.warning("[Dispatcher] Could not set trace inputs: %s", input_e)
 
     @staticmethod
-    def _log_active_trace_id() -> None:
-        """Log the active trace id for observability. Never fails the dispatch."""
+    def _describe_trace(
+        root_trace: object,
+        request: DispatcherRequest,
+        group_context: Optional[GroupContext],
+    ) -> None:
+        """Tie the trace to its conversation, show the message in MLflow's list and
+        log which trace it is. Never fails the dispatch."""
+        if root_trace is None:
+            return
         with contextlib.suppress(Exception):
-            from src.services.mlflow.tracing import get_last_active_trace_id
+            from src.services.mlflow.session import show_in_list, tag_session
 
-            trace_id = get_last_active_trace_id()
-            if trace_id:
-                logger.info("[Dispatcher] Active trace id: %s", trace_id)
+            user = getattr(group_context, "group_email", None)
+            tag_session(root_trace, request.session_id, user)
+            show_in_list(root_trace, asked=request.original_prompt or request.message)
+            logger.info(
+                "[Dispatcher] Trace id: %s", getattr(root_trace, "trace_id", None)
+            )
 
     @staticmethod
     def _record_trace_outputs(

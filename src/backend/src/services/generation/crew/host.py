@@ -89,7 +89,6 @@ class CrewGenerationHost:
         request: "CrewStreamingRequest",
         group_context: Optional[GroupContext],
         generation_id: str,
-        root_span: Any,
     ) -> None:
         raise NotImplementedError
 

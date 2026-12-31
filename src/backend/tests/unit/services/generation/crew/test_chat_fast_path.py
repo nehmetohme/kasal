@@ -43,7 +43,7 @@ class TestChatFastPath:
             ),
             patch.object(_chat_mod.sse_manager, "broadcast_to_job", broadcast),
         ):
-            await svc._run_chat_fast_path(req, None, "gen-1", None)
+            await svc._run_chat_fast_path(req, None, "gen-1")
 
         # Light agent execution launched from a config built WITHOUT generation.
         exec_instance.create_execution.assert_awaited_once()
@@ -82,7 +82,7 @@ class TestChatFastPath:
             ),
             patch.object(_chat_mod.sse_manager, "broadcast_to_job", broadcast),
         ):
-            await svc._run_chat_fast_path(req, None, "gen-1", None)
+            await svc._run_chat_fast_path(req, None, "gen-1")
         event = broadcast.await_args.args[1]
         assert event.data.get("execution_error") == "boom"
         assert "execution_id" not in event.data

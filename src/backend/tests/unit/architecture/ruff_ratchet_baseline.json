@@ -388,7 +388,7 @@
   "src/services/generation/connections.py::BLE001": 2,
   "src/services/generation/connections.py::G004": 7,
   "src/services/generation/connections.py::TRY400": 6,
-  "src/services/generation/crew/chat_fast_path.py::BLE001": 2,
+  "src/services/generation/crew/chat_fast_path.py::BLE001": 1,
   "src/services/generation/crew/chat_fast_path.py::G004": 3,
   "src/services/generation/crew/chat_fast_path.py::TRY400": 2,
   "src/services/generation/crew/complete.py::BLE001": 1,

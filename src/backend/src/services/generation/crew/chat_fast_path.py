@@ -35,7 +35,6 @@ class ChatFastPathMixin(CrewGenerationBase):
         request: "CrewStreamingRequest",
         group_context: Optional[GroupContext],
         generation_id: str,
-        root_span: Any,
     ) -> None:
         """ChatMode 'chat' fast path — no crew generation.
 
@@ -128,12 +127,3 @@ class ChatFastPathMixin(CrewGenerationBase):
             ),
         )
         logger.info(f"PROGRESSIVE [{generation_id}]: chat fast-path complete")
-
-        try:
-            from src.services.mlflow.mlflow_parent_setup import (
-                set_root_span_outputs,
-            )
-
-            set_root_span_outputs(root_span, gen_complete_data)
-        except Exception as exc:
-            logger.debug("Could not set the root span outputs: %s", exc)
