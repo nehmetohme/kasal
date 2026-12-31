@@ -121,8 +121,11 @@ def wants_root_trace(
     config: dict,
     inputs: Optional[dict],
     alog: logging.Logger,
+    trace_label: str,
+    execution_id: Optional[str],
 ) -> bool:
-    """Whether a kickoff runs inside an inline root trace; records the session id.
+    """Whether a kickoff runs inside an inline root trace; records the session id
+    and the name for the exporter that may create the trace instead.
 
     No when tracing is not ready, and when the OTel MLflow exporter is active:
     it creates the trace, so an inline wrapper would duplicate it.
@@ -130,9 +133,9 @@ def wants_root_trace(
     if not mlflow_result or not mlflow_result.tracing_ready:
         return False
 
-    from src.services.mlflow.session import session_id_from
-
-    mlflow_result.session_id = session_id_from(config, inputs)
+    trace = root_trace(config, inputs, execution_id, trace_label)
+    mlflow_result.session_id = trace.session_id
+    mlflow_result.trace_name = trace.name
     if mlflow_result.otel_exporter_active:
         alog.info(
             "[SUBPROCESS] OTel MLflow exporter active, executing without inline trace wrapper"

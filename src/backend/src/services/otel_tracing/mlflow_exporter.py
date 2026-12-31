@@ -367,7 +367,7 @@ class KasalMLflowSpanExporter(SpanExporter):
         # Derive the real request/response so the root span reads
         # prompt -> response instead of the exporter's bookkeeping.
         root_request, root_response = self._derive_root_io(paired)
-        root = self._start_root_trace(client, first_time, root_request)
+        root = self._start_root_trace(client, first_time, root_request, root_response)
         if root is None:
             return
         root_trace_id, root_span_id = root
@@ -413,7 +413,11 @@ class KasalMLflowSpanExporter(SpanExporter):
                 logger.debug("Could not end root trace %s: %s", root_trace_id, exc)
 
     def _start_root_trace(
-        self, client: "MlflowClient", first_time: int, root_request: Optional[str]
+        self,
+        client: "MlflowClient",
+        first_time: int,
+        root_request: Optional[str],
+        root_response: Optional[str],
     ) -> Optional[Tuple[str, str]]:
         """Start the run's root trace; ``(trace_id, root span id)``, None on failure."""
         # Build trace inputs: the request is the primary input; job_id/group_id
@@ -435,7 +439,8 @@ class KasalMLflowSpanExporter(SpanExporter):
 
         try:
             start_trace_kwargs: Dict[str, Any] = {
-                "name": f"kasal:{self._job_id}",
+                "name": getattr(self._mlflow_result, "trace_name", None)
+                or f"kasal:{self._job_id}",
                 # Root of a crew/flow run renders as a top-level agent run.
                 "span_type": "AGENT",
                 "start_time_ns": first_time,
@@ -446,8 +451,9 @@ class KasalMLflowSpanExporter(SpanExporter):
                 start_trace_kwargs["experiment_id"] = str(experiment_id)
 
             root = client.start_trace(**start_trace_kwargs)
-            from src.services.mlflow.session import tag_session
+            from src.services.mlflow.session import show_in_list, tag_session
 
+            show_in_list(root, asked=root_request, answered=root_response)
             tag_session(
                 root,
                 getattr(self._mlflow_result, "session_id", None),

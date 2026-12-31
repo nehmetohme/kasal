@@ -21,6 +21,7 @@ class MlflowSetupResult:
     auth_method: Optional[str] = None  # "pat", "spn", "default"
     error: Optional[str] = None
     session_id: Optional[str] = None
+    trace_name: Optional[str] = None  # What the run's trace is called in the list
     otel_exporter_active: bool = False  # OTel MLflow exporter handles trace creation
     uc_trace_storage: bool = (
         False  # UC Delta-table trace storage active (native autolog path)

@@ -633,7 +633,9 @@ def execute_with_mlflow_trace(
         The result from ``kickoff_fn()``.
     """
     alog = async_logger or logger
-    if not wants_root_trace(mlflow_result, crew_config, inputs, alog):
+    if not wants_root_trace(
+        mlflow_result, crew_config, inputs, alog, "crew_kickoff", execution_id
+    ):
         return kickoff_fn()
 
     from src.services.mlflow.tracing import start_root_trace
@@ -673,7 +675,9 @@ async def execute_with_mlflow_trace_async(
         The awaited result.
     """
     alog = async_logger or logger
-    if not wants_root_trace(mlflow_result, flow_config, inputs, alog):
+    if not wants_root_trace(
+        mlflow_result, flow_config, inputs, alog, trace_label, execution_id
+    ):
         return await kickoff_coro_fn(**kickoff_kwargs)
 
     from src.services.mlflow.tracing import start_root_trace
