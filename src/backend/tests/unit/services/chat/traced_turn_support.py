@@ -59,6 +59,7 @@ class Lookup(BaseTool):
 def mlflow_store(tmp_path, monkeypatch):
     """A temporary MLflow store; its settings are process-wide, so put back."""
     monkeypatch.setenv("MLFLOW_ENABLE_ASYNC_TRACE_LOGGING", "false")
+    monkeypatch.chdir(tmp_path)  # MLflow keeps the files of an experiment where it is
     previous_uri = mlflow.get_tracking_uri()
     previous_experiment = mlflow.tracking.fluent._active_experiment_id
     uri = f"sqlite:///{tmp_path / 'mlflow.db'}"
