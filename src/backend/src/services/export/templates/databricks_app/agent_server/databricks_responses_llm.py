@@ -407,6 +407,8 @@ class DatabricksResponsesLLM(OpenAICompletion):
                 check_deadline = getattr(self, "_check_deadline", None)
                 if callable(check_deadline):
                     check_deadline(deadline, _round, params.get("input"))
+                if _round:  # call() announced the first request
+                    self._announce_request(turn)
 
                 # CrewAI 1.14+ moved the OpenAI client to a private attr; the
                 # cached create uses the lazy getter. Served from litellm's cache
@@ -429,6 +431,7 @@ class DatabricksResponsesLLM(OpenAICompletion):
                 error=str(e),
                 from_task=from_task,
                 from_agent=from_agent,
+                messages=params.get("input"),
             )
             raise
 
@@ -465,8 +468,17 @@ class DatabricksResponsesLLM(OpenAICompletion):
         # No tool calls: this response is the answer.
         return self._text_answer(response, turn)
 
+    def _announce_request(self, turn: _Turn) -> None:
+        """Announce a further request of this call; ``_complete`` closes it."""
+        self._emit_call_started_event(
+            turn.params.get("input", []),
+            turn.params.get("tools"),
+            turn.from_task,
+            turn.from_agent,
+        )
+
     def _complete(self, turn: _Turn, response: object, call_type: LLMCallType) -> None:
-        """Announce the answer this call returns."""
+        """Announce what the model answered to the request that is open."""
         self._emit_call_completed_event(
             response=response,
             call_type=call_type,
@@ -521,15 +533,17 @@ class DatabricksResponsesLLM(OpenAICompletion):
         turn: _Turn,
     ) -> object:
         """Run this round's tools; a ``result_as_answer`` output ends the call."""
+        # The request is answered before the tools run: their time is not the
+        # model's, and a tool's own output is not a reply of the model.
+        names = ", ".join(str(fc.get("name", "?")) for fc in function_calls)
+        self._complete(turn, f"[tool_calls] {names}", LLMCallType.TOOL_CALL)
         answer = self._run_tool_round(turn.params, function_calls, available_functions)
         if answer is None:
             # Tools ran; their outputs are now in params["input"]. Loop
             # so the model can read them and decide the next step.
             return _NEXT_ROUND
         # A result_as_answer tool: its output IS the answer.
-        answer = self._apply_stop_words(answer)
-        self._complete(turn, answer, LLMCallType.TOOL_CALL)
-        return answer
+        return self._apply_stop_words(answer)
 
     def _text_answer(self, response: responses.Response, turn: _Turn) -> object:
         """A tool-free response: validated into ``response_model`` when one is
@@ -555,6 +569,7 @@ class DatabricksResponsesLLM(OpenAICompletion):
         tool-less request so the model answers with what it gathered rather
         than the run ending on a bare tool result."""
         turn.params.pop("tools", None)
+        self._announce_request(turn)
         response = self._responses_create(turn.params, turn.from_task, turn.from_agent)
         self._capture_output_items(response)
         if not getattr(self, "_last_response_from_cache", False):

@@ -84,6 +84,9 @@ class FakeOpenAICompletion:
             return f"result_{name}"
         return None
 
+    def _emit_call_started_event(self, *args, **kwargs):
+        pass
+
     def _emit_call_completed_event(self, **kwargs):
         pass
 

@@ -20,6 +20,7 @@ import re
 import threading
 from collections.abc import Callable
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from typing import Any, Iterator
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, model_validator
@@ -344,6 +345,18 @@ class BaseLLM(BaseModel):
             return text
 
     # ------------------------------- events -------------------------------
+    # One started and one completed (or failed) event per REQUEST to the model.
+    # A call with tools makes several.
+
+    def _awaits_answer(self) -> bool:
+        """Whether a request announced on this thread has no answer yet."""
+        return getattr(self._call_scope, "request_sent_at", None) is not None
+
+    def _request_answered(self) -> datetime | None:
+        """Close the open request of this thread; when it was sent."""
+        sent_at = getattr(self._call_scope, "request_sent_at", None)
+        self._call_scope.request_sent_at = None
+        return sent_at
 
     def _emit_call_started_event(
         self,
@@ -352,6 +365,7 @@ class BaseLLM(BaseModel):
         from_task: Any = None,
         from_agent: Any = None,
     ) -> None:
+        self._call_scope.request_sent_at = datetime.now(UTC)
         event_bus.emit(
             self,
             LLMCallStartedEvent(
@@ -403,11 +417,16 @@ class BaseLLM(BaseModel):
                 finish_reason=finish_reason,
                 reasoning=reasoning,
                 served_model=self.served_model,
+                started_at=self._request_answered(),
             ),
         )
 
     def _emit_call_failed_event(
-        self, error: str, from_task: Any = None, from_agent: Any = None
+        self,
+        error: str,
+        from_task: Any = None,
+        from_agent: Any = None,
+        messages: list[dict[str, object]] | None = None,
     ) -> None:
         event_bus.emit(
             self,
@@ -416,6 +435,8 @@ class BaseLLM(BaseModel):
                 error=error,
                 from_task=from_task,
                 from_agent=from_agent,
+                messages=messages,
+                started_at=self._request_answered(),
             ),
         )
 

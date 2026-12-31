@@ -247,6 +247,8 @@ class LLMCallCompletedEvent(LLMEventBase):
     #: one than ``model`` (a router such as OpenRouter's Jev Router). None when
     #: it is the requested model; see ``src.core.llm.transport.served_model``.
     served_model: str | None = None
+    #: When this request was sent, so nobody has to pair the end with its start.
+    started_at: datetime | None = None
 
     @field_validator("finish_reason", "response_id", "served_model", mode="before")
     @classmethod
@@ -259,6 +261,9 @@ class LLMCallFailedEvent(LLMEventBase):
 
     error: str
     type: Literal["llm_call_failed"] = "llm_call_failed"
+    #: What was sent, and when. None for a call that ended between two requests.
+    messages: str | list[dict[str, object]] | None = None
+    started_at: datetime | None = None
 
 
 class LLMStreamChunkEvent(LLMEventBase):

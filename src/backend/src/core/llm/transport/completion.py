@@ -78,6 +78,12 @@ _RoundAnswer = str | list[dict[str, Any]]
 NO_API_KEY = "no-key-configured"  # placeholder that keeps the SDK off env keys — nosemgrep: tmp.databricks.auth.hardcoded-secret-assignment
 
 
+def _tool_calls_text(function_calls: list[dict[str, object]]) -> str:
+    """What the trace shows for a reply that is tool calls and no text."""
+    names = (str(call.get("name", "?")) for call in function_calls)
+    return f"[tool_calls] {', '.join(names)}"
+
+
 class OpenAICompletion(ContextWindowBudget, BaseLLM):
     llm_type: Literal["openai"] = "openai"
 
@@ -122,9 +128,11 @@ class OpenAICompletion(ContextWindowBudget, BaseLLM):
     _last_reasoning_items: list[Any] | None = PrivateAttr(default=None)
     #: Reasoning/thinking text the model exposed on the CURRENT call, collected
     #: across streamed deltas (or read once when not streaming). Reported on
-    #: LLMCallCompletedEvent so the trace records it once per call instead of
+    #: LLMCallCompletedEvent so the trace records it once per request instead of
     #: once per delta. Reset per call, like _finish_reason.
     _reasoning_text: str = PrivateAttr(default="")
+    #: How much of it the events of this call have reported already.
+    _reasoning_reported: int = PrivateAttr(default=0)
     #: How far the server's token count has been observed to exceed the
     #: chars-per-token estimate on THIS model's traffic — 1.0 until a rejection
     #: teaches otherwise. Divides the trim budget so the proactive trim fires
@@ -148,8 +156,18 @@ class OpenAICompletion(ContextWindowBudget, BaseLLM):
                 self._reasoning_text = REDACTED_REASONING
             return
         if self._reasoning_text == REDACTED_REASONING:
-            self._reasoning_text = ""  # real text supersedes the placeholder
+            self._reset_reasoning()  # real text supersedes the placeholder
         self._reasoning_text += reasoning
+
+    def _reset_reasoning(self) -> None:
+        self._reasoning_text = ""
+        self._reasoning_reported = 0
+
+    def _reasoning_to_report(self) -> str | None:
+        """The thinking of the request that was just answered."""
+        thought = self._reasoning_text[self._reasoning_reported :]
+        self._reasoning_reported = len(self._reasoning_text)
+        return thought or None
 
     @property
     def client(self) -> Any:
@@ -225,9 +243,13 @@ class OpenAICompletion(ContextWindowBudget, BaseLLM):
     ) -> str | Any:  # tool calls when delegated; a model with response_model
         # Attribution for every delta this call streams — see BaseLLM._call_scope.
         with self._attributed(from_task, from_agent), call_deadline(from_agent):
+            # A nested call that names nobody (the budget wrap-up) is its
+            # caller's: its request would otherwise be nobody's in the trace.
+            # For the events only; the caller's budget does not bind it.
+            whose = self._call_attribution()
             conversation = self._normalize_messages(messages)
             self._served_model = None  # per call, like _reasoning_text
-            self._emit_call_started_event(conversation, tools, from_task, from_agent)
+            self._emit_call_started_event(conversation, tools, *whose)
             try:
                 if self.api == "responses":
                     text, usage, call_type = self._call_responses_api(
@@ -249,7 +271,7 @@ class OpenAICompletion(ContextWindowBudget, BaseLLM):
                     else None
                 )
                 if spent is None:
-                    self._emit_call_failed_event(str(e), from_task, from_agent)
+                    self._emit_call_failed_event(str(e), *whose, conversation)
                     if is_context_length_exceeded(e):
                         raise LLMContextLengthExceededError(str(e)) from e
                     raise
@@ -263,29 +285,30 @@ class OpenAICompletion(ContextWindowBudget, BaseLLM):
                 # completed event still fires, carrying what the model DECIDED, so
                 # the trace shows the round rather than a gap where one happened.
                 self._emit_call_completed_event(
-                    f"[tool_calls] {', '.join(c.get('name', '?') for c in text)}",
+                    _tool_calls_text(text),
                     call_type,
                     usage,
                     conversation,
-                    from_task,
-                    from_agent,
+                    *whose,
                     finish_reason=self._finish_reason,
-                    reasoning=self._reasoning_text or None,
+                    reasoning=self._reasoning_to_report(),
                 )
                 return text
 
             if self.supports_stop_words():
                 text = self._apply_stop_words(text)
-            self._emit_call_completed_event(
-                text,
-                call_type,
-                usage,
-                conversation,
-                from_task,
-                from_agent,
-                finish_reason=self._finish_reason,
-                reasoning=self._reasoning_text or None,
-            )
+            # Answered already when the answer is not a reply to this call's last
+            # request: a tool's own output, or the wrap-up call's.
+            if self._awaits_answer():
+                self._emit_call_completed_event(
+                    text,
+                    call_type,
+                    usage,
+                    conversation,
+                    *whose,
+                    finish_reason=self._finish_reason,
+                    reasoning=self._reasoning_to_report(),
+                )
             # `response_model` was accepted and ignored here, so structured-output
             # callers got a JSON *string* and their
             # `isinstance(r, Model) or Model.model_validate(r)` fell back silently.
@@ -316,6 +339,24 @@ class OpenAICompletion(ContextWindowBudget, BaseLLM):
         path, so it is accepted and inert.
         """
         return chat_completion_body(self, messages, tools)
+
+    def _report_tool_round(
+        self,
+        conversation: list[dict[str, object]],
+        function_calls: list[dict[str, object]],
+        usage: dict[str, object] | None,
+    ) -> None:
+        """Close a request the model answered with tool calls, before they run:
+        their time is not the model's."""
+        self._emit_call_completed_event(
+            _tool_calls_text(function_calls),
+            LLMCallType.TOOL_CALL,
+            usage,
+            conversation,
+            *self._call_attribution(),
+            finish_reason=self._finish_reason,
+            reasoning=self._reasoning_to_report(),
+        )
 
     def _execution_budget(self, from_agent: Any) -> tuple[int, float | None]:
         """(max tool rounds, wall-clock deadline) for one call — see budget.py."""
@@ -385,13 +426,17 @@ class OpenAICompletion(ContextWindowBudget, BaseLLM):
         usage: dict[str, Any] | None = None
         # Per-call, like _finish_reason: a previous call's thinking must not be
         # reported against this one. Both API paths share the emit site.
-        self._reasoning_text = ""
+        self._reset_reasoning()
         rounds, deadline = self._execution_budget(from_agent)
         repeat_guard = RepeatGuard()
         for _round in range(rounds):
             self._check_deadline(deadline, _round, conversation)
             throttle(from_agent)
             self._trim_conversation_to_window(conversation, from_agent, tools)
+            if _round:  # call() announced the first request
+                self._emit_call_started_event(
+                    conversation, tools, *self._call_attribution()
+                )
             # Where THIS round's thinking starts. _reasoning_text is reset per
             # CALL (above) but appended per ROUND, so salvaging from the whole
             # buffer let an empty final round reach back into an earlier round's
@@ -409,6 +454,7 @@ class OpenAICompletion(ContextWindowBudget, BaseLLM):
                 return function_calls, usage, LLMCallType.TOOL_CALL
             if function_calls and available_functions:
                 call_type = LLMCallType.TOOL_CALL
+                self._report_tool_round(conversation, function_calls, usage)
                 # A batch identical to the last two is a degenerate loop (the
                 # 21-times browser_close run): stop executing it, tell the
                 # model to answer, and one repeat later drop the tools so the
@@ -552,13 +598,17 @@ class OpenAICompletion(ContextWindowBudget, BaseLLM):
         usage: dict[str, Any] | None = None
         # Per-call, like _finish_reason: a previous call's thinking must not be
         # reported against this one. Both API paths share the emit site.
-        self._reasoning_text = ""
+        self._reset_reasoning()
         rounds, deadline = self._execution_budget(from_agent)
         repeat_guard = RepeatGuard()
         for _round in range(rounds):
             self._check_deadline(deadline, _round, conversation)
             throttle(from_agent)
             self._trim_conversation_to_window(conversation, from_agent, tools)
+            if _round:  # call() announced the first request
+                self._emit_call_started_event(
+                    conversation, tools, *self._call_attribution()
+                )
             # Where THIS round's thinking starts — same reason as the chat
             # path: _reasoning_text is reset per CALL but appended per ROUND.
             reasoning_mark = len(self._reasoning_text)
@@ -571,6 +621,7 @@ class OpenAICompletion(ContextWindowBudget, BaseLLM):
                 return function_calls, usage, LLMCallType.TOOL_CALL
             if function_calls and available_functions:
                 call_type = LLMCallType.TOOL_CALL
+                self._report_tool_round(conversation, function_calls, usage)
                 if not self.auto_chain:
                     # Without previous_response_id, replay the model's output
                     # before results: call IDs alone are not conversation state.
