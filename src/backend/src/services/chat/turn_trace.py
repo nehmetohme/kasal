@@ -157,12 +157,14 @@ async def kickoff_with_mlflow_trace(
 
     inputs_cfg = getattr(config, "inputs", None) or {}
     question = _asked(config)
-    run_name = inputs_cfg.get("run_name")
-    shown_as = run_name or in_one_line(question or trace_context, _NAME_CAP)
+    # The question before the run's name: a run starts out named after its task,
+    # and every chat has the same task.
+    named = question or inputs_cfg.get("run_name") or trace_context
+    shown_as = in_one_line(named, _NAME_CAP)
     flow_config = {
         "model": getattr(config, "model", None),
         "execution_type": "agent",
-        "run_name": run_name,
+        "run_name": shown_as,
     }
     inputs = _trace_inputs(kickoff_prompt, shown_as, question)
     # No await between this check and the root opening (see module docstring).
@@ -184,7 +186,7 @@ async def kickoff_with_mlflow_trace(
             )
             show_in_list(root, asked=question)
             try:
-                set_trace_attributes(root, flow_config, logger, run_name=run_name)
+                set_trace_attributes(root, flow_config, logger, run_name=shown_as)
             except Exception:  # noqa: BLE001 — tracing is best-effort
                 logger.debug("[light_agent] trace attributes skipped", exc_info=True)
             with steps_traced(execution_id, root):

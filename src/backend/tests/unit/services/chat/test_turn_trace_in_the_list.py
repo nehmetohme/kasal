@@ -26,9 +26,9 @@ def store(tmp_path, monkeypatch):
         yield
 
 
-async def _listed(question, answer="Three of them.", **inputs):
+async def _listed(question, answer="Three of them."):
     agent = ModelAgent("a1", says(answer))
-    await traced_turn(agent, "exec-a", config=chat_config(question, **inputs))
+    await traced_turn(agent, "exec-a", config=chat_config(question))
     return _only_trace()
 
 
@@ -73,11 +73,14 @@ async def test_the_trace_itself_keeps_the_question_and_the_whole_prompt(store):
     assert inputs["prompt"] == "prompt"
 
 
-async def test_a_run_with_a_name_keeps_it(store):
-    trace = await _listed(QUESTION, run_name="Monthly renewals")
+async def test_the_name_every_chat_starts_with_is_not_shown(store):
+    """A run is named after its task until a better name is made, and the task of
+    every chat is the same."""
+    trace = await _listed(QUESTION)
 
-    assert _name(trace) == "chat_kickoff:Monthly renewals"
-    assert trace.info.request_preview == QUESTION
+    root = trace.data.spans[0]
+    assert "Respond" not in root.name
+    assert root.attributes["execution.name"] == QUESTION
 
 
 async def test_a_chat_that_failed_still_shows_what_was_asked(store):

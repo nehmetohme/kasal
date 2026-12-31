@@ -11,6 +11,7 @@ import mlflow
 import pytest
 
 from .traced_turn_support import (
+    SAVE_TRACE_ID,
     ModelAgent,
     mlflow_store,
     says,
@@ -18,8 +19,6 @@ from .traced_turn_support import (
     traces_by_root,
     tracing_ready,
 )
-
-SAVE = "src.services.execution.status.ExecutionStatusService.update_mlflow_trace_id"
 
 
 @pytest.fixture(autouse=True)
@@ -37,7 +36,7 @@ def saved():
         ids[job_id] = trace_id
         return True
 
-    with patch(SAVE, save):
+    with patch(SAVE_TRACE_ID, save):
         yield ids
 
 
@@ -77,7 +76,7 @@ async def test_an_id_that_cannot_be_saved_does_not_cost_the_answer(store):
     async def broken(*_args, **_kwargs):
         raise RuntimeError("the database is away")
 
-    with patch(SAVE, broken):
+    with patch(SAVE_TRACE_ID, broken):
         result, _ = await traced_turn(ModelAgent("a1", says("hello")), "exec-a")
 
     assert result.raw == "hello"

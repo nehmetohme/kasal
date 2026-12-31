@@ -30,6 +30,12 @@ for _module in ("src.services.mlflow.tracing", "src.services.mlflow.mlflow_setup
 CALL_SECONDS = 0.05
 
 
+#: Where a run's trace id is stored.
+SAVE_TRACE_ID = (
+    "src.services.execution.status.ExecutionStatusService.update_mlflow_trace_id"
+)
+
+
 def workspace(group_id):
     return SimpleNamespace(
         primary_group_id=group_id, group_ids=[group_id], group_email=None
@@ -169,21 +175,26 @@ class ModelAgent:
         return SimpleNamespace(raw=answer)
 
 
+@contextmanager
 def tracing_ready(ready=True):
-    """The store the test chose is ready, or not, without the MLflow setup.
+    """The store the test chose is ready, or not, without the MLflow setup and
+    without a database to keep the trace's id in.
 
     For a fixture or a whole test, never for one of two turns at once: patches
     that overlap put each other's stand-in back.
     """
-    return patch.multiple(
+    setup = patch.multiple(
         turn_trace,
         _tracing_ready=AsyncMock(return_value=ready),
         _destination_is_ours=lambda _ctx: True,
     )
+    with setup, patch(SAVE_TRACE_ID, AsyncMock(return_value=True)):
+        yield
 
 
-def chat_config(question, session_id=None, **inputs):
-    """What the chat hands the engine for ``question``, from its real builder."""
+def chat_config(question, session_id=None):
+    """What a chat's kickoff gets for ``question``, from the real builders."""
+    from src.services.execution.run_launch import derive_placeholder_run_name
     from src.services.generation.crew.chat_fast_path import CHAT_TASK_DESCRIPTION
 
     request = CrewStreamingRequest(
@@ -197,7 +208,9 @@ def chat_config(question, session_id=None, **inputs):
         "agent_id": "chat",
     }
     config = CrewConfig(**build_run_config(request, [agent], [task]))
-    config.inputs.update(inputs)
+    config.inputs["run_name"] = derive_placeholder_run_name(
+        config.agents_yaml, config.tasks_yaml
+    )
     return config
 
 
