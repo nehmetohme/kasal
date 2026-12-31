@@ -48,7 +48,9 @@ from src.services.otel_tracing.mlflow_span_pairing import (
 from src.services.otel_tracing.mlflow_span_pairing import _EVENT_PAIRS as _EVENT_PAIRS
 from src.services.otel_tracing.mlflow_span_pairing import (
     _TASK_EVENTS,
-    _as_chat_outputs,
+)
+from src.services.otel_tracing.mlflow_span_pairing import (
+    _as_chat_outputs as _as_chat_outputs,
 )
 from src.services.otel_tracing.mlflow_span_pairing import (
     _build_pairing_key as _build_pairing_key,
@@ -73,6 +75,7 @@ from src.services.otel_tracing.mlflow_span_pairing import (
     _PairedSpan,
     _span_type_for,
     _trace_items,
+    as_model_call,
     pair_events,
 )
 from src.services.otel_tracing.mlflow_trace_tree import (
@@ -492,6 +495,9 @@ class KasalMLflowSpanExporter(SpanExporter):
                 info.outputs = item.span.outputs
                 info.attributes = item.span.attributes
                 info.status = item.span.status
+            elif item.event_type == "llm_call" and item.span.outputs.get("content"):
+                # An agent has no end event: what it answered last is its output.
+                info.outputs = {"content": item.span.outputs["content"]}
 
         for agent, info in agent_info.items():
             span_id = self._create_mlflow_span(
@@ -533,20 +539,15 @@ class KasalMLflowSpanExporter(SpanExporter):
 
             parent_id = _leaf_parent_id(tree, item)
             span_type = _span_type_for(item.event_type)
-            outputs = item.span.outputs
-            # CHAT_MODEL/LLM spans render as a chat conversation in the MLflow
-            # UI when their outputs are messages-shaped — wrap the captured
-            # content as an assistant message.
-            if span_type in ("CHAT_MODEL", "LLM"):
-                chat_outputs = _as_chat_outputs((outputs or {}).get("content"))
-                if chat_outputs:
-                    outputs = chat_outputs
+            span = item.span
+            if span_type == "CHAT_MODEL":
+                span = as_model_call(span)
 
             self._create_mlflow_span(
                 client,
                 tree.trace_id,
                 parent_id,
-                replace(item.span, outputs=outputs, span_type=span_type),
+                replace(span, span_type=span_type),
             )
 
     def _flush_async_trace_logging(self, root_trace_id: str) -> None:

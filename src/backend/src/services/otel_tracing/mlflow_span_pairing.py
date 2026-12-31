@@ -10,17 +10,17 @@ nothing imports mlflow at load time.
 """
 
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Dict, List, Mapping, Optional, Tuple
 
 from opentelemetry.sdk.trace import ReadableSpan
 
 from src.services.otel_tracing.mlflow_trace_tree import _SpanSpec, _TraceItem
 
-# Pairing map: start_event_type -> end_event_type
+# Pairing map: start_event_type -> end_event_type. An agent's start has no end
+# (the bridge skips AgentExecutionCompletedEvent); its span covers what names it.
 _EVENT_PAIRS: Dict[str, str] = {
     "crew_started": "crew_completed",
-    "agent_execution": "llm_response",
     "task_started": "task_completed",
     "tool_usage": "tool_usage",  # start and end both map to "tool_usage"
     "llm_call": "llm_response",
@@ -39,6 +39,7 @@ _EVENT_PAIRS: Dict[str, str] = {
 _END_TO_STARTS: Dict[str, List[str]] = defaultdict(list)
 for _start, _end in _EVENT_PAIRS.items():
     _END_TO_STARTS[_end].append(_start)
+_END_TO_STARTS["llm_call_failed"].append("llm_call")
 
 
 # kasal event_type -> MLflow SpanType string (values of mlflow.entities.SpanType).
@@ -75,7 +76,43 @@ def _as_chat_outputs(content: object) -> Optional[Dict[str, object]]:
     MLflow trace UI renders it as an assistant chat message."""
     if not content:
         return None
-    return {"choices": [{"message": {"role": "assistant", "content": str(content)}}]}
+    from src.services.mlflow.model_calls import assistant_message
+
+    return assistant_message(str(content))
+
+
+def as_model_call(span: _SpanSpec) -> _SpanSpec:
+    """A request to the model the way MLflow reads one: messages in, a message
+    or the error out, the model and its tokens (see ``mlflow/model_calls``)."""
+    from src.services.mlflow.model_calls import model_call_attributes
+
+    def extra(name: str) -> object:
+        return span.attributes.get(f"kasal.extra.{name}")
+
+    asked = [
+        {"role": role, "content": str(text)}
+        for role, text in (
+            ("system", extra("system_prompt")),
+            ("user", extra("prompt")),
+        )
+        if text
+    ]
+    outputs = _as_chat_outputs(span.outputs.get("content"))
+    if error := extra("error"):
+        outputs = {"error": str(error)}
+    counted = model_call_attributes(
+        extra("served_model") or extra("model"),
+        {
+            name.removeprefix("kasal.extra."): value
+            for name, value in span.attributes.items()
+        },
+    )
+    return replace(
+        span,
+        inputs={"messages": asked} if asked else span.inputs,
+        outputs=outputs or span.outputs,
+        attributes={**span.attributes, **counted},
+    )
 
 
 @dataclass
