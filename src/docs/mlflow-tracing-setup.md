@@ -106,21 +106,40 @@ In the Databricks UI, go to **Machine Learning**, **Experiments**, then open the
 experiment matching your configured name, e.g. `/Shared/kasal-crew-execution-traces`.
 Each run is a trace you can expand into its `agent` to `task` to `tool / llm` span tree.
 
+### What each entry in the list is
+
+| Entry | Written for |
+|-------|-------------|
+| `chat_kickoff:<question or run name>` | One chat message and its answer |
+| `crew_kickoff:<run name>`, `flow_kickoff:<run name>` | One run of a crew or a flow |
+| `dispatcher` | A message a model had to sort first: in the Agent Builder, or in a chat that looks for an existing crew |
+| `crew_generation`, `agent_generation`, `task_generation` | A crew, an agent or a task that a model wrote |
+
+The list shows the question and the answer of each. Everything that belongs to a
+chat has the same session ID, so filter or group by session to see a whole
+conversation. A run nobody started from a chat has no session.
+
+Every request to a model is a span of its own (`CHAT_MODEL`), with the messages
+sent, the reply or the error, the model, how long it took and its tokens. MLflow
+adds up the tokens of a trace from these spans. A provider that reports no tokens
+leaves them out.
+
 The numeric `?o=...` in a workspace URL is just the workspace org id. It is not the
 experiment id, so a bare `/ml/experiments?o=...` URL only shows the experiment list.
 
 ### Chat turns
 
 Chat answers run in the server process, not a subprocess, and use the same MLflow
-setup as the dispatcher and the builder. Each turn is one `chat_kickoff:<run>` trace
-in the teamspace's experiment: the prompt sent to the model, the answer, and the
-chat session. Under it is one `TOOL` span per tool the chat called, MCP tools
-included: its name, its arguments (credentials masked), its result or error, and how
-long it took. It has no per-call LLM spans. Gates #1 and #2 apply as above.
+setup as the dispatcher and the builder. Each message is one trace in the
+teamspace's experiment: the question, the prompt sent to the model, the answer, and
+the chat session. Under it, in the order they happened, are the requests to the model
+and one `TOOL` span per tool the chat called, MCP tools included: its name, its
+arguments (credentials masked), its result or error, and how long it took. Gates #1
+and #2 apply as above.
 
 Without a Databricks workspace, a chat is traced on the teamspace's **Local MLflow
 server** (Configuration → MLflow), as crews and flows are. Gate #2 does not apply
-there. Routing a message and generating a crew are traced on it too, each as a trace
+there. Sorting a message and generating a crew are traced on it too, each as a trace
 of its own.
 
 Outside Databricks Apps MLflow is shared by the whole server process. A chat turn
@@ -147,6 +166,9 @@ An automatic evaluation starts after the run's result is stored, so it never
 delays or changes the run. If it fails, the run stays completed and the backend
 log has a warning: `Automatic evaluation of run <id> failed`. It is not retried.
 At most two evaluations are judged at the same time; the others wait.
+
+The scores are on the trace of the run itself. A run that has no trace, for example
+because tracing was off, gets an entry called `evaluated answer` that holds them.
 
 Evaluations go where the traces go: to Databricks when a workspace is configured,
 otherwise to the **Local MLflow server** from the same page. If that server is not
