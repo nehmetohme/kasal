@@ -1,4 +1,5 @@
-"""Conversation and run identity shared by native and event-exported MLflow traces."""
+"""What a trace says of itself in MLflow's list: its conversation, name, question
+and answer. Shared by native and event-exported traces."""
 
 import logging
 from typing import Any, Mapping, Optional
@@ -37,6 +38,39 @@ def tag_session(
         logger.warning(
             "Could not associate the MLflow trace with its session", exc_info=True
         )
+
+
+#: What the list keeps of a text (MLflow's own limit on a server of one's own).
+_LISTED_TEXT = 1000
+
+
+def in_one_line(text: str, longest: int = _LISTED_TEXT) -> str:
+    """``text`` as the list shows it: on one line, with an ellipsis when cut."""
+    line = " ".join(text.split())
+    return line if len(line) <= longest else line[: longest - 1].rstrip() + "…"
+
+
+def show_in_list(
+    span: object, *, asked: Optional[str] = None, answered: Optional[str] = None
+) -> None:
+    """Show the question and the answer of a live trace in MLflow's list, which
+    otherwise shows the start of whatever its root span was given."""
+    if not (asked or answered):
+        return
+    try:
+        import mlflow
+        from mlflow.entities import Span
+        from mlflow.tracing.provider import safe_set_span_in_context
+
+        if not isinstance(span, Span):
+            return
+        with safe_set_span_in_context(span):
+            mlflow.update_current_trace(
+                request_preview=in_one_line(asked) if asked else None,
+                response_preview=in_one_line(answered) if answered else None,
+            )
+    except Exception:
+        logger.warning("Could not describe the MLflow trace", exc_info=True)
 
 
 def trace_run_name(

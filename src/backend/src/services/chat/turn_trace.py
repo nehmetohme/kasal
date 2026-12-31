@@ -19,9 +19,9 @@ Where the trace goes:
   Otherwise the turn runs untraced rather than in another teamspace's
   experiment.
 
-The trace carries the root span — the prompt sent, the answer, the chat session
-— and a TOOL span per tool call (``turn_trace_tools``), plus any span opened
-beneath it; the per-call LLM spans the global autolog used to add are gone.
+The trace carries the root span — the question, the prompt sent, the answer, the
+chat session — and under it a span per request to the model
+(``turn_trace_models``) and per tool call (``turn_trace_tools``).
 
 Fully best-effort: an MLflow problem falls back to a plain kickoff, and
 ``kickoff_async`` runs exactly once (a real kickoff error propagates).
@@ -38,6 +38,8 @@ from src.utils.user_context import GroupContext
 logger = logging.getLogger(__name__)
 
 _PROMPT_CAP = 20000
+#: What a trace's name keeps of the question.
+_NAME_CAP = 80
 
 Prompt = str | list[dict[str, str]]
 
@@ -67,39 +69,39 @@ def _destination_is_ours(group_context: Optional[GroupContext]) -> bool:
     return owns_process_binding(group_context)
 
 
+def _asked(config: object) -> str:
+    """What the user wrote, without what Kasal puts around it for the model.
+
+    "" for a config that holds no task (the kickoff was given its prompt).
+    """
+    from src.services.chat.turn_setup import turn_prompt
+    from src.services.memory.text import strip_run_boilerplate
+
+    try:
+        return strip_run_boilerplate(turn_prompt(config))
+    except ValueError:
+        return ""
+
+
 def _trace_inputs(
-    kickoff_prompt: Prompt, run_name: Optional[str], trace_context: str
+    kickoff_prompt: Prompt, run_name: str, question: str
 ) -> dict[str, object]:
     # The ACTUAL prompt sent to the model (conversation preamble + the current
-    # message), not the one-line task label. Capped so a long conversation
+    # message) beside the question it answers. Capped so a long conversation
     # does not bloat the trace.
     prompt = kickoff_prompt if isinstance(kickoff_prompt, str) else str(kickoff_prompt)
     if len(prompt) > _PROMPT_CAP:
         prompt = prompt[:_PROMPT_CAP] + "…[truncated]"
-    return {"run_name": run_name or trace_context, "prompt": prompt}
+    asked = {"question": question} if question else {}
+    return {**asked, "run_name": run_name, "prompt": prompt}
 
 
-def _tag_session(config: object, group_context: Optional[GroupContext]) -> None:
-    """CHAT-ONLY: group a conversation's turns into one MLflow session.
-
-    ``session_id`` rides on the config or inside its inputs depending on the
-    entry path; read both. Crew/flow deliberately do not set this.
-    """
+def _session_id(config: object) -> Optional[str]:
+    """The conversation, which rides on the config or inside its inputs."""
     session_id = getattr(config, "session_id", None) or (
         getattr(config, "inputs", None) or {}
     ).get("session_id")
-    if not session_id:
-        return
-    try:
-        import mlflow
-
-        metadata = {"mlflow.trace.session": str(session_id)}
-        user = getattr(group_context, "group_email", None)
-        if user:
-            metadata["mlflow.trace.user"] = str(user)
-        mlflow.update_current_trace(metadata=metadata)
-    except Exception:  # noqa: BLE001 — a missing session tag must not fail the turn
-        logger.debug("[light_agent] mlflow session tag skipped", exc_info=True)
+    return str(session_id) if session_id else None
 
 
 async def kickoff_with_mlflow_trace(
@@ -136,6 +138,7 @@ async def kickoff_with_mlflow_trace(
             extract_trace_outputs,
             set_trace_attributes,
         )
+        from src.services.mlflow.session import in_one_line, show_in_list, tag_session
         from src.services.mlflow.trace_context import outside_any_trace
         from src.services.mlflow.tracing import start_root_trace
 
@@ -152,13 +155,15 @@ async def kickoff_with_mlflow_trace(
         return await _do()
 
     inputs_cfg = getattr(config, "inputs", None) or {}
+    question = _asked(config)
     run_name = inputs_cfg.get("run_name")
+    shown_as = run_name or in_one_line(question or trace_context, _NAME_CAP)
     flow_config = {
         "model": getattr(config, "model", None),
         "execution_type": "agent",
         "run_name": run_name,
     }
-    inputs = _trace_inputs(kickoff_prompt, run_name, trace_context)
+    inputs = _trace_inputs(kickoff_prompt, shown_as, question)
     # No await between this check and the root opening (see module docstring).
     if not _destination_is_ours(group_context):
         logger.info(
@@ -169,9 +174,12 @@ async def kickoff_with_mlflow_trace(
     # The message's dispatch started this turn from inside its own trace.
     with (
         outside_any_trace(),
-        start_root_trace(f"chat_kickoff:{run_name or trace_context}", inputs) as root,
+        start_root_trace(f"chat_kickoff:{shown_as}", inputs) as root,
     ):
-        _tag_session(config, group_context)
+        tag_session(
+            root, _session_id(config), getattr(group_context, "group_email", None)
+        )
+        show_in_list(root, asked=question)
         try:
             set_trace_attributes(root, flow_config, logger, run_name=run_name)
         except Exception:  # noqa: BLE001 — tracing is best-effort
@@ -182,6 +190,7 @@ async def kickoff_with_mlflow_trace(
             outputs = extract_trace_outputs(result, logger)
             if outputs and root is not None and hasattr(root, "set_outputs"):
                 root.set_outputs(outputs)
+            show_in_list(root, answered=str(getattr(result, "raw", None) or ""))
         except Exception:  # noqa: BLE001 — tracing is best-effort
             logger.debug("[light_agent] trace outputs skipped", exc_info=True)
         return result

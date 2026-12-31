@@ -114,7 +114,7 @@ def _agent_spec(config: object) -> Dict[str, object]:
     return agent_spec
 
 
-def _prompt(config: object) -> str:
+def turn_prompt(config: object) -> str:
     """Prompt = the (already user-grounded) first task description."""
     prompt = ""
     tasks_yaml = getattr(config, "tasks_yaml", None)
@@ -215,7 +215,7 @@ async def prepare_turn(
     # The catalog agent of THIS workspace fills missing tool_configs; a
     # turn with no workspace is refused (see chat/catalog_agent.py).
     await fill_tool_configs_from_catalog(agent_spec, group_context)
-    prompt = _prompt(config)
+    prompt = turn_prompt(config)
     group_id = service._resolve_group_id(config, group_context)
 
     # Teach the chat agent to render diagrams/decks as self-contained HTML

@@ -14,10 +14,13 @@ from mlflow.tracking import MlflowClient
 
 from src.core.execution_scope import execution_scope
 from src.core.llm.transport.completion import OpenAICompletion
+from src.schemas.crew import CrewStreamingRequest
+from src.schemas.execution import CrewConfig
 from src.services.chat import turn_trace
 from src.services.chat.run_handlers import BusBindings, ChatRunHandlers, RunIdentity
 from src.services.chat.service import LightAgentService
 from src.services.execution.runtime.executor import wrap_tool
+from src.services.generation.crew.run_config import build_run_config
 from src.services.tools.base import BaseTool
 
 # Imported before any patch: see test_turn_trace_destination.
@@ -179,7 +182,26 @@ def tracing_ready(ready=True):
     )
 
 
-async def traced_turn(agent, execution_id, group="g1"):
+def chat_config(question, session_id=None, **inputs):
+    """What the chat hands the engine for ``question``, from its real builder."""
+    from src.services.generation.crew.chat_fast_path import CHAT_TASK_DESCRIPTION
+
+    request = CrewStreamingRequest(
+        prompt=question, chat_mode_type="chat", session_id=session_id
+    )
+    agent = {"id": "chat", "role": "Assistant", "goal": "g", "backstory": "b"}
+    task = {
+        "id": "chat",
+        "description": CHAT_TASK_DESCRIPTION,
+        "expected_output": "A helpful, complete answer to the user's request.",
+        "agent_id": "chat",
+    }
+    config = CrewConfig(**build_run_config(request, [agent], [task]))
+    config.inputs.update(inputs)
+    return config
+
+
+async def traced_turn(agent, execution_id, group="g1", config=None):
     """One turn with the chat's own handlers on the bus."""
     turn = SimpleNamespace(
         log=lambda _msg: None, slide_edit=False, execution_id=execution_id
@@ -205,7 +227,7 @@ async def traced_turn(agent, execution_id, group="g1"):
     unused = SimpleNamespace(on_memory_query=None, on_memory_retrieval=None)
     bindings = BusBindings(handlers, unused, lambda *_: None)
     bindings.register(None)
-    config = SimpleNamespace(model="m", inputs={}, session_id=None)
+    config = config or SimpleNamespace(model="m", inputs={}, session_id=None)
     try:
         with execution_scope(execution_id):
             result = await LightAgentService()._kickoff_with_mlflow_trace(

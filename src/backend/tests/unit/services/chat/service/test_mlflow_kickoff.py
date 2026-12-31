@@ -10,6 +10,12 @@ from src.services.chat.service import LightAgentService
 from .support import make_group_context, patch_mlflow_uc_stack
 
 
+def _session_tags(update_mock):
+    """The metadata set on the trace; its other updates describe it in the list."""
+    updates = [call.kwargs.get("metadata") for call in update_mock.call_args_list]
+    return [metadata for metadata in updates if metadata]
+
+
 @pytest.mark.asyncio
 async def test_kickoff_plain_when_mlflow_tracing_not_ready():
     """MLflow setup reports tracing not ready → kickoff runs plainly, no session."""
@@ -54,8 +60,7 @@ async def test_kickoff_traces_and_tags_session():
     assert configure_mock.await_args.args[1] is ctx
     assert configure_mock.await_args.kwargs.get("label") == "Chat"
     # Chat-only session/user metadata.
-    update_mock.assert_called_once()
-    md = update_mock.call_args.kwargs.get("metadata")
+    (md,) = _session_tags(update_mock)
     assert md["mlflow.trace.session"] == "sess-42"
     assert md["mlflow.trace.user"] == "user@example.com"
 
@@ -77,11 +82,8 @@ async def test_kickoff_session_id_from_inputs_fallback():
         )
 
     assert out.raw == "hello"
-    update_mock.assert_called_once()
-    assert (
-        update_mock.call_args.kwargs.get("metadata")["mlflow.trace.session"]
-        == "sess-in-inputs"
-    )
+    (md,) = _session_tags(update_mock)
+    assert md["mlflow.trace.session"] == "sess-in-inputs"
 
 
 @pytest.mark.asyncio
@@ -101,4 +103,4 @@ async def test_kickoff_no_session_tag_without_session_id():
     assert out.raw == "x"
     agent.kickoff_async.assert_awaited_once()
     configure_mock.assert_awaited_once()  # still traced
-    update_mock.assert_not_called()  # but no session tag
+    assert _session_tags(update_mock) == []  # but no session tag
