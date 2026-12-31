@@ -98,6 +98,7 @@ from src.services.llm.wire_params import (
     catalogue_temperature,
     provider_params,
 )
+from src.services.mlflow.model_calls import model_call_attributes
 from src.services.settings.api_keys import ApiKeysService as ApiKeysService
 from src.services.settings.models import ModelConfigService
 from src.utils.databricks_url_utils import DatabricksURLUtils as DatabricksURLUtils
@@ -299,10 +300,18 @@ def _set_span_inputs(
             logger.debug("Could not set LLM span inputs: %s", span_in_err)
 
 
-def _set_span_outputs(sp: object, res: Optional[str]) -> None:
+def _set_span_outputs(
+    sp: object, res: Optional[str], llm: OpenAICompletion, model: str
+) -> None:
+    """The reply, and the model and tokens where MLflow reads them. ``llm`` is
+    configured for one call, so what it counted is this call's."""
     if sp is not None and hasattr(sp, "set_outputs"):
         try:
             sp.set_outputs({"response": res[:500] if res else ""})
+            if hasattr(sp, "set_attributes"):
+                usage = llm.get_usage_metrics()
+                used = usage if usage.get("total_tokens") else None
+                sp.set_attributes(model_call_attributes(model, used))
         except Exception as span_out_err:
             logger.debug("Could not set LLM span outputs: %s", span_out_err)
 
@@ -325,7 +334,7 @@ async def _user_only_retry(
             f"LLM completion (user-only fallback): model={served_model}, "
             f"duration={fallback_duration:.2f}s, response_length={len(result) if result else 0}"
         )
-        _set_span_outputs(span, result)
+        _set_span_outputs(span, result, llm, served_model)
         return result
     except Exception as retry_err:
         logger.error(f"LLM completion user-only fallback also failed: {retry_err}")
@@ -495,7 +504,7 @@ class LLMManager:
                 logger.info(
                     f"LLM completion: model={served_model}, duration={duration:.2f}s, response_length={len(result) if result else 0}"
                 )
-                _set_span_outputs(_span, result)
+                _set_span_outputs(_span, result, llm, served_model)
                 return _reply(result, llm, _resolved, with_served_model)
             except Exception as e:
                 duration = time.time() - start_time
