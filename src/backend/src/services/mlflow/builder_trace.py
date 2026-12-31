@@ -1,14 +1,12 @@
 """An MLflow trace for a builder turn, alongside its durable activity trace."""
 
-import logging
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator
 
 from src.services.mlflow.mlflow_parent_setup import configure_parent_mlflow_tracing
 from src.services.mlflow.session import tag_session
+from src.services.mlflow.trace_link import link_run_to_trace
 from src.services.mlflow.tracing import start_root_trace
-
-logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -34,17 +32,4 @@ async def builder_mlflow_trace(
         try:
             yield span
         finally:
-            # Capture THIS root, never the process-global 'last active trace'
-            # which could belong to a concurrent conversation.
-            trace_id = getattr(span, "trace_id", None)
-            if isinstance(trace_id, str) and trace_id:
-                from src.services.execution.status import ExecutionStatusService
-
-                try:
-                    await ExecutionStatusService.update_mlflow_trace_id(
-                        job_id, trace_id, session=session
-                    )
-                except Exception:
-                    logger.warning(
-                        "Could not save the builder MLflow trace link", exc_info=True
-                    )
+            await link_run_to_trace(job_id, span, session)

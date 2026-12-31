@@ -635,13 +635,18 @@ class MLflowEvaluationRunner:
         trace's JSON is not an object: the enrichment is dropped as a whole.
 
         A crew's trace holds its input values but not what it was asked, so a
-        record without a question gets the run's own."""
+        record without a question gets the run's own; so does one without an
+        answer. Each names its trace, which is where its scores go."""
         records: List[Dict[str, object]] = []
         try:
             for t in trace_objects:
-                rec = enriched_record(t, question=self.inputs_text or "")
+                rec = enriched_record(
+                    t,
+                    question=self.inputs_text or "",
+                    answer=self.prediction_text or "",
+                )
                 if rec is not None:
-                    records.append(rec)
+                    records.append({**rec, "trace": t})
         except AttributeError as exc:
             logger.debug("Could not enrich trace JSON: %s", exc)
             return []

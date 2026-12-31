@@ -178,11 +178,12 @@ def _dict_or_empty(value: object) -> Dict[str, object]:
 
 
 def enriched_record(
-    trace_obj: object, question: str = ""
+    trace_obj: object, question: str = "", answer: str = ""
 ) -> Optional[Dict[str, object]]:
     """A record with query, response and contexts read from a trace's request and
-    response JSON; None when the trace yields none of them. ``question`` stands in
-    for a query the trace does not hold.
+    response JSON; None when the trace yields none of them. ``question`` and
+    ``answer`` stand in for a query and a response the trace does not hold, or
+    holds under a name of its own.
 
     A request or response that parses to something other than an object raises
     AttributeError, which the caller treats as "no enrichment for this run".
@@ -218,7 +219,7 @@ def enriched_record(
         return None
     rec: Dict[str, object] = {
         "inputs": {"query": query or question},
-        "outputs": {"response": response},
+        "outputs": {"response": response or answer},
     }
     if all_ctx:
         rec["contexts"] = all_ctx

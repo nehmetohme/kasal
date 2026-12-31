@@ -140,6 +140,7 @@ async def kickoff_with_mlflow_trace(
         )
         from src.services.mlflow.session import in_one_line, show_in_list, tag_session
         from src.services.mlflow.trace_context import outside_any_trace
+        from src.services.mlflow.trace_link import link_run_to_trace
         from src.services.mlflow.tracing import start_root_trace
 
         ready = await _tracing_ready(group_context)
@@ -171,26 +172,30 @@ async def kickoff_with_mlflow_trace(
             "binding — chat kickoff untraced"
         )
         return await _do()
-    # The message's dispatch started this turn from inside its own trace.
-    with (
-        outside_any_trace(),
-        start_root_trace(f"chat_kickoff:{shown_as}", inputs) as root,
-    ):
-        tag_session(
-            root, _session_id(config), getattr(group_context, "group_email", None)
-        )
-        show_in_list(root, asked=question)
-        try:
-            set_trace_attributes(root, flow_config, logger, run_name=run_name)
-        except Exception:  # noqa: BLE001 — tracing is best-effort
-            logger.debug("[light_agent] trace attributes skipped", exc_info=True)
-        with steps_traced(execution_id, root):
-            result = await _do()
-        try:
-            outputs = extract_trace_outputs(result, logger)
-            if outputs and root is not None and hasattr(root, "set_outputs"):
-                root.set_outputs(outputs)
-            show_in_list(root, answered=str(getattr(result, "raw", None) or ""))
-        except Exception:  # noqa: BLE001 — tracing is best-effort
-            logger.debug("[light_agent] trace outputs skipped", exc_info=True)
-        return result
+    root = None
+    try:
+        # The message's dispatch started this turn from inside its own trace.
+        with (
+            outside_any_trace(),
+            start_root_trace(f"chat_kickoff:{shown_as}", inputs) as root,
+        ):
+            tag_session(
+                root, _session_id(config), getattr(group_context, "group_email", None)
+            )
+            show_in_list(root, asked=question)
+            try:
+                set_trace_attributes(root, flow_config, logger, run_name=run_name)
+            except Exception:  # noqa: BLE001 — tracing is best-effort
+                logger.debug("[light_agent] trace attributes skipped", exc_info=True)
+            with steps_traced(execution_id, root):
+                result = await _do()
+            try:
+                outputs = extract_trace_outputs(result, logger)
+                if outputs and root is not None and hasattr(root, "set_outputs"):
+                    root.set_outputs(outputs)
+                show_in_list(root, answered=str(getattr(result, "raw", None) or ""))
+            except Exception:  # noqa: BLE001 — tracing is best-effort
+                logger.debug("[light_agent] trace outputs skipped", exc_info=True)
+            return result
+    finally:
+        await link_run_to_trace(execution_id, root)
