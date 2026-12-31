@@ -38,12 +38,14 @@ def start_root_trace(
     the teamspace's own and MLflow is in use with another one.
     """
     from src.services.mlflow.own_server import on_chosen_server
+    from src.services.mlflow.trace_context import leave_the_run_of_others
 
     with on_chosen_server() as available:
         if not available:
             yield None
             return
         with _root_trace(trace_name, inputs) as root:
+            leave_the_run_of_others(root)
             yield root
 
 

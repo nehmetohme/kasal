@@ -9,7 +9,10 @@ installed SDK: its context-local slot is what the UC processor and exporter read
 import time
 from contextlib import contextmanager
 from contextvars import ContextVar
-from typing import Any, Callable, Iterator
+from typing import TYPE_CHECKING, Any, Callable, Iterator, Optional
+
+if TYPE_CHECKING:
+    from mlflow.entities import LiveSpan
 
 _destination: ContextVar[Any] = ContextVar(
     "kasal_hosted_trace_destination", default=None
@@ -55,6 +58,29 @@ def outside_any_trace() -> Iterator[None]:
         yield
     finally:
         contexts.detach(token)
+
+
+def leave_the_run_of_others(root: Optional["LiveSpan"]) -> None:
+    """Take ``root``'s trace out of a run that this thread did not open.
+
+    MLflow notes on a new trace the run that was started last in the whole
+    process, such as the evaluation of another answer. When that evaluation ends,
+    it deletes the traces of its run that it did not judge.
+    """
+    trace_id = getattr(root, "trace_id", None)
+    if not trace_id:
+        return
+    import mlflow
+    from mlflow.tracing.constant import TraceMetadataKey
+    from mlflow.tracing.trace_manager import InMemoryTraceManager
+
+    own = mlflow.active_run()
+    with InMemoryTraceManager.get_instance().get_trace(trace_id) as trace:
+        if trace is None:
+            return
+        noted = trace.info.trace_metadata.get(TraceMetadataKey.SOURCE_RUN)
+        if noted and (own is None or noted != own.info.run_id):
+            del trace.info.trace_metadata[TraceMetadataKey.SOURCE_RUN]
 
 
 def sending_of_recorded_traces() -> Callable[[float], None]:
